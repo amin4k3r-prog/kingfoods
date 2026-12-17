@@ -37,9 +37,9 @@ export function SellerReportDialog(){
   const name=exportRows[0].clientLabel.replace(/[^a-zA-Z0-9À-ÿ]+/g,'-').slice(0,70);
   const url=URL.createObjectURL(new Blob([bytes as BlobPart],{type:'application/pdf'}));const anchor=document.createElement('a');anchor.href=url;anchor.download=`King-Foods-${name}-${currentDay}.pdf`;document.body.appendChild(anchor);anchor.click();anchor.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
  }catch(e){setError((e as Error).message||'Não foi possível gerar o PDF.');}finally{setGenerating(false);}}
- return <><button type="button" className="secondary-button" onClick={()=>setOpen(true)}><FileDown size={17}/> Exportar PDF por cliente</button>
+ return <><button type="button" className="secondary-button" onClick={()=>setOpen(true)}><FileDown size={17}/> Emitir relatório de cobrança</button>
  <Dialog open={open} onOpenChange={value=>{if(!generating)setOpen(value);}}><DialogContent className="seller-report-dialog">
-  <DialogTitle>Exportar PDF por cliente</DialogTitle><DialogDescription>Selecione os títulos vencidos e em aberto. Cada PDF inclui apenas um cliente. Títulos sem cadastro vinculado são exportados separadamente.</DialogDescription>
+  <DialogTitle>Emitir relatório de cobrança</DialogTitle><DialogDescription>Selecione os títulos vencidos e em aberto. Cada PDF inclui apenas um cliente. Títulos sem cadastro vinculado são exportados separadamente.</DialogDescription>
   {loading?<p role="status">Carregando títulos vencidos…</p>:<>
    <label>Vendedor<select value={seller} disabled={generating} onChange={e=>setSeller(e.target.value)}>{groups.map(([name,list])=><option key={name} value={name}>{name} · {list.length} títulos · {list.filter(row=>selected.has(row.id)).length} selecionados</option>)}</select></label>
    <label>Ordenar por vencimento<select value={dueOrder} disabled={generating} onChange={e=>setDueOrder(e.target.value as DueOrder)}><option value="oldest">Mais antigo primeiro</option><option value="newest">Mais recente primeiro</option></select></label>
