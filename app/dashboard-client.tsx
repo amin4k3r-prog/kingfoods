@@ -19,7 +19,8 @@ import {
   ClipboardList,
   ClipboardCheck,
   History,
-  Bell,
+  Ellipsis,
+  RefreshCw,
   LayoutDashboard,
   Users,
   Settings,
@@ -72,6 +73,8 @@ import { TitleLabelBadge, TitleLabelDialog } from "@/components/title-label";
 import { titleDocumentKey, type TitleLabel } from "@/lib/title-labels";
 import { DueBands } from "@/components/due-bands";
 import { DashboardMetrics } from "@/components/dashboard-metrics";
+import { matchesPeriod, pendingTitles, periods, type DueFilter, type Period } from "@/lib/receivables";
+import "./finance.css";
 import type {MetricPoint} from '@/lib/metric-history';
 import { CustomerWallet } from "@/components/customer-wallet";
 import { AnalysisWorkspace } from "@/components/analysis-workspace";
@@ -200,6 +203,39 @@ export default function Home({user}:{user:AuthUser}) {
     [eventType, setEventType] = useState("message_sent"),
     [eventNote, setEventNote] = useState(""),
     [eventBusy, setEventBusy] = useState(false);
+  const [dueFilter,setDueFilter]=useState<DueFilter>('all');
+  const [updated,setUpdated]=useState('');
+  const [refreshing,setRefreshing]=useState(false);
+  const [actionsOpen,setActionsOpen]=useState(false);
+  const searchRef=useRef<HTMLInputElement>(null);
+  const boardRef=useRef<HTMLDivElement>(null);
+  const searchable=view==='tasks'||view==='paid';
+  useEffect(()=>{
+    function shortcut(event:KeyboardEvent){
+      if (!(event.ctrlKey||event.metaKey) || event.key.toLowerCase()!=='k' || !searchRef.current ||
+        document.querySelector('[role="dialog"][data-state="open"],[role="alertdialog"][data-state="open"]')) return;
+      event.preventDefault();
+      searchRef.current.focus();
+      searchRef.current.select();
+    }
+    document.addEventListener('keydown',shortcut);
+    return ()=>document.removeEventListener('keydown',shortcut);
+  },[]);
+  function navigate(next:string) {
+    setView(next);
+    setDueFilter('all');
+    setSearchQuery('');
+    window.scrollTo(0,0);
+  }
+  function focusBoard(){
+    boardRef.current?.focus({preventScroll:true});
+    boardRef.current?.scrollIntoView({block:'start'});
+  }
+  function showPeriod(key:Period){
+    setSearchQuery('');
+    setDueFilter(key===dueFilter?'all':key);
+    requestAnimationFrame(focusBoard);
+  }
   const lookupOpen=edit!==null || importOpen;
   useEffect(()=>{
     if(!lookupOpen)return;
@@ -230,6 +266,7 @@ export default function Home({user}:{user:AuthUser}) {
       setCustomers(d.customers ?? []);
       setFiles(d.files);
       setLoaded(true);
+      setUpdated(new Date().toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit",timeZone:"America/Sao_Paulo"}));
       setError("");
       setNow(today());
       return d;
@@ -477,7 +514,7 @@ export default function Home({user}:{user:AuthUser}) {
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLocaleLowerCase("pt-BR");
-  const openTitles = unpaid.filter((c) => c.kind === "title"),
+  const openTitles = pendingTitles(cards),
     taskCards = unpaid.filter((c) => c.kind === "task");
   const matchesTitle = (c: Card) => {
     if (!normalizedQuery) return true;
@@ -496,12 +533,11 @@ export default function Home({user}:{user:AuthUser}) {
       .toLocaleLowerCase("pt-BR")
       .includes(normalizedQuery);
   };
-  const visibleTitles = (
-    normalizedQuery ? activeCards.filter((c) => c.kind === "title") : openTitles
-  ).filter(matchesTitle);
+  const period=periods.find(p=>p.key===dueFilter);
+  const visibleTitles = openTitles.filter(c=>matchesTitle(c) && matchesPeriod(daysLate(c.due,now),dueFilter));
   const visiblePaid = paid.filter(matchesTitle),
     visibleArchived = archived.filter(matchesTitle);
-  const visibleTaskCards = taskCards.filter(
+  const visibleTaskCards = period ? [] : taskCards.filter(c=>matchesPeriod(daysLate(c.due,now),dueFilter)).filter(
     (c) =>
       !normalizedQuery ||
       `${c.title} ${c.notes}`
@@ -546,6 +582,22 @@ export default function Home({user}:{user:AuthUser}) {
       };
     }),
   ];
+  // A custom D+ column may straddle an aging boundary. Filter individual
+  // cards before dropping empty bands, not just the start day of the band.
+  const filteredColumns=kanbanColumns.filter(column=>
+    normalizedQuery || period ? column.cards.length>0 : matchesPeriod(column.day,dueFilter)
+  );
+  const initialNames=user.name.trim().split(/\s+/);
+  const initials=((initialNames[0][0]??'')+(initialNames.length>1?initialNames[initialNames.length-1][0]:'')).toLocaleUpperCase('pt-BR');
+  const sections=[
+    {key:'tasks',label:'Dashboard',short:'Início',icon:LayoutDashboard},
+    {key:'customers',label:'Carteira de clientes',short:'Clientes',icon:Users},
+    {key:'analyses',label:'Análises',short:'Análises',icon:ClipboardCheck},
+    {key:'paid',label:'Pagos e concluídos',short:'Pagos',icon:CheckCheck},
+    {key:'settings',label:'Configurações',short:'Ajustes',icon:Settings},
+  ];
+  const updateLabel=error?'Atualização pendente':updated?'Atualizado às '+updated:'Carregando dados…';
+  const matchedTotal=visibleTitles.reduce((sum,c)=>sum+c.amount,0);
   function renderCard(c: Card) {
     const customer = c.customer_id ? customerById.get(c.customer_id) : null;
     return (
@@ -605,43 +657,43 @@ export default function Home({user}:{user:AuthUser}) {
     );
   }
   return (
-    <div className="app">
+    <div className="app kf-shell">
       <Toaster position="bottom-right" />
-      <header className="topbar">
-        <label className="global-search">
+      <header className="kf-top">
+        {searchable?<label className="global-search">
           <Search size={17} aria-hidden="true" />
-          <input
-            type="search"
-            value={searchQuery}
+          <input type="search" ref={searchRef} value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Buscar títulos, clientes ou CPF/CNPJ"
-            aria-label="Buscar títulos, clientes ou CPF/CNPJ"
-          />
-          <kbd>⌘ K</kbd>
-        </label>
+            onKeyDown={e=>{if(e.key==='Enter'&&view==='tasks'){e.preventDefault();focusBoard();}}}
+            placeholder="Buscar título, cliente ou CPF/CNPJ"
+            aria-keyshortcuts="Control+k Meta+k" aria-label="Buscar título, cliente ou CPF/CNPJ" />
+          <kbd>Ctrl K</kbd>
+        </label>:<span className="kf-context">King Foods</span>}
         <div className="topbar-actions">
           <ThemeToggle />
-          <button className="icon-button" aria-label="Notificações">
-            <Bell size={18} />
-            <span className="notification-dot" />
-          </button>
-          <span className="private">
-            <span className="private-icon">AM</span>
+          {searchable&&<button className="icon-button" title={updateLabel+' · Atualizar quadro'} aria-label="Atualizar quadro"
+            disabled={refreshing || (!loaded&&!error)} onClick={async()=>{
+              setRefreshing(true);
+              try {await refresh();} catch {return;} finally {setRefreshing(false);}
+            }}><RefreshCw size={16} className={refreshing?'kf-spin':''}/></button>}
+          <span className="private" title={user.name}>
+            <span className="private-icon">{initials}</span>
             <span className="profile-copy">
               <b>{user.name}</b>
-              <small>Administrador</small>
+              <small>{user.role==='admin'?'Administrador':'Usuário'}</small>
             </span>
           </span>
-          <button className="icon-button" title="Sair" aria-label="Sair" onClick={async()=>{await fetch('/api/auth',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'logout'})});router.replace('/entrar')}}><LogOut size={18}/></button>
+          <button className="icon-button" title="Sair" aria-label="Sair" onClick={async()=>{await fetch('/api/auth',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'logout'})});router.replace('/entrar')}}><LogOut size={17}/></button>
         </div>
       </header>
       <main>
         {view === "tasks" && <>
-        <section className="heading">
+        <section className="kf-heading">
           <div>
-            <div className="eyebrow">PAINEL FINANCEIRO · KING FOODS</div>
+            <h1>Contas a receber</h1>
+            <time dateTime={now}>{new Date(now+'T12:00:00Z').toLocaleDateString('pt-BR',{timeZone:'America/Sao_Paulo',weekday:'long',day:'numeric',month:'long',year:'numeric'})}</time>
           </div>
-          <div className="heading-actions">
+          <div className="kf-actions">
             <button
               className="secondary-button import-button"
               onClick={() => {
@@ -654,72 +706,52 @@ export default function Home({user}:{user:AuthUser}) {
             >
               <Upload size={17} /> Importar CSV
             </button>
-            <button
-              className="secondary-button"
-              onClick={() => setDeleteAllOpen(true)}
-            >
-              <Trash2 size={17} /> Excluir títulos
-            </button>
             <SellerReportDialog/>
             <button className="primary" onClick={() => open()}>
-              <Plus size={19} /> Novo cartão
+              <Plus size={18} /> Novo cartão
+            </button>
+            <button className="icon-button" title="Mais ações" aria-label="Mais ações" aria-haspopup="dialog" onClick={()=>setActionsOpen(true)}>
+              <Ellipsis size={19}/>
             </button>
           </div>
         </section>
-        <DashboardMetrics cards={cards} date={now} loaded={loaded} history={metricHistory}/>
+        <DashboardMetrics cards={cards} date={now} loaded={loaded} history={metricHistory} filter={dueFilter} onPeriod={showPeriod}/>
         </>}
-        <Tabs value={view} onValueChange={(v) => setView(v)}>
+        <Tabs value={view} onValueChange={navigate}>
           <div className="workspace-shell">
-            <aside className="app-sidebar" aria-label="Navegação principal">
-              <Link className="brand" href="/" onClick={()=>setView("tasks")} aria-label="King Foods — início">
+            <aside className="app-sidebar kf-nav" aria-label="Navegação principal">
+              <Link className="brand" href="/" onClick={()=>navigate("tasks")} aria-label="King Foods — início">
                 <Image className="brand-logo-image" src="/king-foods-logo-transparent.png" width={1466} height={1073} alt="King Foods" />
               </Link>
               <span className="sidebar-label">GESTÃO</span>
-              <button
-                className={view === "tasks" ? "active" : ""}
-                onClick={() => setView("tasks")}
-              >
-                <LayoutDashboard size={18} />
-                Dashboard
-              </button>
-              <button
-                className={view === "customers" ? "active" : ""}
-                onClick={() => setView("customers")}
-              >
-                <Users size={18} />
-                Carteira de clientes
-              </button>
-              <button
-                className={view === "analyses" ? "active" : ""}
-                onClick={() => setView("analyses")}
-              >
-                <ClipboardCheck size={18} />
-                Análises
-                {analysisOverdue>0&&<span className="sidebar-alert-count" aria-label={`${analysisOverdue} revisões vencidas`}>{analysisOverdue}</span>}
-              </button>
-              <button
-                className={view === "paid" ? "active" : ""}
-                onClick={() => setView("paid")}
-              >
-                <CheckCheck size={18} />
-                Pagos e concluídos
-              </button>
-              <button className={view === "settings" ? "active" : ""} onClick={() => setView("settings")}><Settings size={18}/> Configurações · Usuários</button>
-              <div className="sidebar-foot">
-                <span className="sync-dot" />
-                Sistema atualizado
+              {sections.map(({key,label,short,icon:Icon})=><button type="button" key={key}
+                aria-label={label} aria-current={view===key?'page':undefined} title={label}
+                className={view===key?'active':''} onClick={()=>navigate(key)}>
+                <Icon size={18} aria-hidden="true"/>
+                <span className="kf-full">{label}</span><span className="kf-short">{short}</span>
+                {key==='analyses'&&analysisOverdue>0&&<span className="sidebar-alert-count" aria-label={analysisOverdue+' revisões vencidas'}>{analysisOverdue}</span>}
+              </button>)}
+              <div className="kf-sync">
+                <span data-state={error?'error':updated?'ready':'pending'}/>{updateLabel}
               </div>
             </aside>
             <div className="workspace-content">
-              {view === "tasks" && <div className="board-toolbar">
-                <div className="board-title">
-                  <ClipboardList size={18} />
-                  <h2>Quadro de vencimentos</h2>
-                  <span>{kanbanCards.length}</span>
+              {view === "tasks" && <div className="kf-board" tabIndex={-1} ref={boardRef}>
+                <div className="kf-toolbar">
+                  <div className="kf-title"><ClipboardList size={18} aria-hidden="true"/><h2>Quadro de vencimentos</h2><span>{loaded?kanbanCards.length:'—'}</span></div>
+                  <div className="kf-filters" role="group" aria-label="Filtrar por vencimento">
+                    {([['all','Todos'],['future','A vencer'],['today','Hoje'],['overdue','Vencidos']] as const).map(([key,label])=>
+                      <button key={key} type="button" aria-pressed={key===dueFilter||(key==='overdue'&&!!period)} onClick={()=>setDueFilter(key)}>{label}</button>)}
+                  </div>
+                  <button type="button" className="secondary-button" onClick={() => {
+                    setColumnDay(String(days[days.length - 1] + 1)); setColumnError(""); setColumnOpen(true);
+                  }}><Plus size={15} /> Nova coluna D+</button>
                 </div>
-                <div className="board-actions">{view === "tasks" && <button className="secondary-button" onClick={() => {
-                  setColumnDay(String(days[days.length - 1] + 1)); setColumnError(""); setColumnOpen(true);
-                }}><Plus size={16} /> Nova coluna D+</button>}</div>
+                {(dueFilter!=='all'||normalizedQuery)&&<div className="kf-results" role="status">
+                  {period&&<strong>{period.label} de atraso</strong>}
+                  <span>{visibleTitles.length} {visibleTitles.length===1?'título':'títulos'} · {money(matchedTotal)}{visibleTaskCards.length>0?' + '+visibleTaskCards.length+' tarefa(s)':''}</span>
+                  <button type="button" onClick={()=>{setSearchQuery('');setDueFilter('all');}}><X size={14}/>Limpar filtros</button>
+                </div>}
               </div>}
               {error && (
                 <div className="error" role="alert">
@@ -730,8 +762,9 @@ export default function Home({user}:{user:AuthUser}) {
                 </div>
               )}
               <TabsContent value="tasks">
-                <p className="drag-instructions">Expanda uma faixa para consultar seus títulos. Os vencimentos avançam automaticamente conforme as regras atuais.</p>
-                <DueBands columns={kanbanColumns} customers={customers} files={files} day={now} onOpen={open} onMark={mark} onLabel={setLabelTarget} onAdd={day=>open(undefined,day)}/>
+                {!loaded&&!error?<p className="kf-empty" role="status">Carregando vencimentos…</p>:
+                  loaded&&filteredColumns.length===0?<p className="kf-empty">Nenhum resultado para os filtros selecionados.</p>:
+                  loaded&&<DueBands columns={filteredColumns} customers={customers} files={files} day={now} onOpen={open} onMark={mark} onLabel={setLabelTarget} onAdd={day=>open(undefined,period?Math.max(day,period.from):day)}/>}
               </TabsContent>
               <TabsContent value="customers">
                 {view === "customers" && <CustomerWallet
@@ -806,12 +839,7 @@ export default function Home({user}:{user:AuthUser}) {
                 )}
               </TabsContent>
               <footer>
-                <span>
-                  <span className="sync-dot" />
-                  {error
-                    ? "Atualização pendente"
-                    : "Salvo e atualizado automaticamente"}
-                </span>
+                <span>{searchable?updateLabel:'King Foods'}</span>
                 <span>Dias corridos · Horário de Brasília</span>
               </footer>
             </div>
@@ -1331,6 +1359,13 @@ export default function Home({user}:{user:AuthUser}) {
               </div>
             </form>
           )}
+        </DialogContent>
+      </Dialog>
+      <Dialog open={actionsOpen} onOpenChange={setActionsOpen}>
+        <DialogContent className="kf-management">
+          <DialogTitle>Mais ações</DialogTitle>
+          <DialogDescription>A exclusão inclui todos os títulos da carteira, mesmo os pagos e os que estão fora dos filtros atuais.</DialogDescription>
+          <button type="button" className="kf-remove" onClick={()=>{setActionsOpen(false);setDeleteAllOpen(true);}}><Trash2 size={16}/> Excluir todos os títulos</button>
         </DialogContent>
       </Dialog>
       <AlertDialog open={deleteAllOpen} onOpenChange={setDeleteAllOpen}>
