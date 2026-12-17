@@ -1,43 +1,140 @@
 'use client';
-import {Wallet,CheckCheck,Clock3} from 'lucide-react';
-import {useMemo,useId} from 'react';
-import {money,type Card} from '@/lib/board';
+
+import {useId, useMemo, useState, type PointerEvent} from 'react';
+import {Wallet, CalendarDays, Clock3, CircleCheck, ChevronRight, ChartNoAxesCombined} from 'lucide-react';
+import {money, daysLate, type Card} from '@/lib/board';
 import {dashboardMetrics} from '@/lib/dashboard-metrics';
+import {axisScale, summarizeDelays, type DueFilter, type Period} from '@/lib/receivables';
 import type {MetricPoint} from '@/lib/metric-history';
 
-function Sparkline({history,metric}:{history:MetricPoint[]|null;metric:'open'|'resolved'|'overdue'}) {
- const gradient=useId().replace(/:/g,'');
- if(!history||history.length<2)return <div className="metric-chart-empty">{history?'Histórico iniciado · a linha aparecerá após a próxima hora com acesso ao painel.':'Histórico indisponível no momento.'}</div>;
- const values=history.map(p=>{const total=p.open+p.resolved+p.overdue;return total>0?p[metric]/total*100:0;});
- const first=Date.parse(history[0].at),last=Date.parse(history[history.length-1].at);
- const points=history.map((p,i)=>({x:8+(Date.parse(p.at)-first)/Math.max(1,last-first)*304,y:90-values[i]*.8,p,percentage:values[i]}));
- const line=points.map((p,i)=>`${i?'L':'M'} ${p.x} ${p.y}`).join(' ');
- const label=(at:string)=>new Date(at).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
- return <div className="metric-chart"><svg viewBox="0 0 320 100" role="img" aria-label={`Participação no total: de ${values[0].toFixed(1)}% a ${values[values.length-1].toFixed(1)}%. Escala de 0 a 100%.`}>
- <defs><linearGradient id={gradient} x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="currentColor" stopOpacity=".2"/><stop offset="100%" stopColor="currentColor" stopOpacity=".01"/></linearGradient></defs>
- <path d="M8 10 H312 M8 50 H312 M8 90 H312" stroke="currentColor" strokeOpacity=".12" strokeDasharray="3 5" fill="none"/>
- <path d={`${line} L312 96 L8 96 Z`} fill={`url(#${gradient})`}/><path d={line} stroke="currentColor" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" fill="none"/>
- {points.map(({x,y,p,percentage})=><circle key={p.at} cx={x} cy={y} r="2.5" fill="currentColor"><title>{label(p.at)}: {percentage.toLocaleString('pt-BR',{maximumFractionDigits:1})}% · {money(p[metric])}</title></circle>)}
- </svg><div className="metric-chart-labels"><span>{label(history[0].at)}</span><span>{label(history[history.length-1].at)}</span></div><small>Participação no total · escala 0–100% · últimos 7 dias</small></div>;
+const metrics={balance:'Total a receber',open:'Em dia',overdue:'Vencidos',resolved:'Pagos'};
+type Metric=keyof typeof metrics;
+const percent=(value:number,total:number)=>total ? (value/total).toLocaleString('pt-BR',{style:'percent',maximumFractionDigits:1}) : '—';
+const titles=(value:number)=>value.toLocaleString('pt-BR')+(value===1?' título':' títulos');
+const stamp=(at:number,withTime=false)=>new Date(at).toLocaleString('pt-BR',{
+  timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',
+  ...(withTime?{hour:'2-digit',minute:'2-digit'}:{})
+});
+function axisLabel(value:number) {
+  return (value/100).toLocaleString('pt-BR',{notation:'compact',maximumSignificantDigits:4});
 }
 
-export function DashboardMetrics({cards,date,loaded,history}:{cards:Card[];date:string;loaded:boolean;history:MetricPoint[]|null}) {
-  const totals=useMemo(()=>dashboardMetrics(cards,date),[cards,date]);
-  const total=totals.open.amount+totals.resolved.amount+totals.overdue.amount;
-  const items=[
-    {key:'open',label:'Em Aberto',icon:Wallet,data:totals.open,caption:'títulos em aberto',note:'A vencer · lembrete de vencimento · vence hoje'},
-    {key:'resolved',label:'Resolvidos',icon:CheckCheck,data:totals.resolved,caption:'títulos resolvidos',note:'Pagamentos confirmados'},
-    {key:'overdue',label:'Vencidos',icon:Clock3,data:totals.overdue,caption:'títulos vencidos',note:'Vencidos e ainda não pagos'},
-  ];
-  return <section className="dashboard-metric-grid" aria-label="Resumo financeiro dos títulos" aria-busy={!loaded}>
-    {items.map(({key,label,icon:Icon,data,caption,note})=>{const percentage=total>0?data.amount/total*100:0;return <article className={`dashboard-metric-card metric-${key}`} key={key}>
-      <header><h2>{label}</h2><span className="dashboard-metric-icon"><Icon size={23} aria-hidden="true"/></span></header>
-      <strong className="dashboard-metric-value">{loaded?money(data.amount):'—'}</strong>
-      <div className="dashboard-metric-count"><b>{loaded?data.count.toLocaleString('pt-BR'):'—'}</b><span>{caption}</span></div>
-      <div className="metric-percentage"><strong>{loaded?percentage.toLocaleString('pt-BR',{maximumFractionDigits:1})+'%':'—'}</strong><span>do valor total dos títulos</span></div>
-      {loaded&&<div className="metric-share-track" role="img" aria-label={`${label}: ${percentage.toLocaleString('pt-BR',{maximumFractionDigits:1})}% do total; demais categorias: ${(total>0?100-percentage:0).toLocaleString('pt-BR',{maximumFractionDigits:1})}%`}><span style={{width:`${percentage}%`}}/></div>}
-      {loaded&&<Sparkline history={history} metric={key as 'open'|'resolved'|'overdue'}/>}
-      <p>{loaded?note:'Carregando títulos…'}</p>
-    </article>})}
+function BalanceChart({history,metric}:{history:MetricPoint[];metric:Metric}) {
+  const gradient=useId().replace(/:/g,'');
+  const [cursor,setCursor]=useState<number|null>(null);
+  const times=history.map(p=>Date.parse(p.at));
+  const values=history.map(p=>metric==='balance'?p.open+p.overdue:p[metric]);
+  const {base,step,top}=axisScale(values);
+  const duration=Math.max(1,times[times.length-1]-times[0]);
+  const points=times.map((at,i)=>({
+    x:100*(at-times[0])/duration,y:100*(top-values[i])/(top-base),
+    at,value:values[i],
+  }));
+  const line=points.map((p,i)=>(i?'L':'M')+p.x+' '+p.y).join(' ');
+  const active=points[Math.min(cursor??points.length-1,points.length-1)];
+  const selected=cursor!==null;
+  const label=stamp(active.at,true), amount=money(active.value);
+  function inspect(event:PointerEvent<HTMLDivElement>){
+    const rect=event.currentTarget.getBoundingClientRect();
+    const x=(event.clientX-rect.left)*100/rect.width;
+    setCursor(points.reduce((best,p,i)=>Math.abs(p.x-x)<Math.abs(points[best].x-x)?i:best,0));
+  }
+  const ticks=[0,1,2,3,4];
+  return <div className={'kf-chart kf-'+metric}>
+    <div className="kf-axis" aria-hidden="true">{ticks.map(i=><span key={i}>{axisLabel(top-step*i)}</span>)}</div>
+    <div className="kf-plot" onPointerLeave={event=>{if(event.pointerType==='mouse')setCursor(null);}}
+      onPointerDown={inspect} onPointerMove={inspect}>
+      <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+        <defs><linearGradient id={gradient} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="currentColor" stopOpacity=".24"/>
+          <stop offset="1" stopColor="currentColor" stopOpacity=".015"/>
+        </linearGradient></defs>
+        {ticks.map(i=><path key={i} d={'M0 '+i*25+' H100'} stroke="var(--kf-line)" strokeDasharray="4 4" vectorEffect="non-scaling-stroke"/>)}
+        <path d={line+' L100 100 L0 100 Z'} fill={'url(#'+gradient+')'}/>
+        <path d={line} fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinejoin="round" vectorEffect="non-scaling-stroke"/>
+      </svg>
+      <input type="range" min={0} max={points.length-1} value={Math.min(cursor??points.length-1,points.length-1)}
+        aria-label={'Histórico de '+metrics[metric]+'. Use as setas para consultar os saldos.'}
+        aria-valuetext={label+' · '+amount}
+        onFocus={()=>setCursor(points.length-1)} onBlur={()=>setCursor(null)}
+        onChange={e=>setCursor(Number(e.target.value))}/>
+      <span className="kf-marker" style={{left:active.x+'%',top:active.y+'%'}}/>
+      {selected&&<div className="kf-tooltip" style={{left:'clamp(72px, '+active.x+'%, 100% - 72px)'}}>
+        {label}<b>{amount}</b>
+      </div>}
+      <div className="kf-ticks" aria-hidden="true">{(duration>=86400000&&duration<4*86400000?[0,4]:ticks).map(i=>{
+        const at=times[0]+duration*i/4;
+        return <span key={i}>{duration<86400000?stamp(at,true).slice(-5):stamp(at,duration<4*86400000)}</span>;
+      })}</div>
+    </div>
+  </div>;
+}
+
+function Trend({history,loaded}:{history:MetricPoint[]|null;loaded:boolean}) {
+  const [metric,setMetric]=useState<Metric>('balance');
+  return <section className="kf-panel kf-trend">
+    <div className="kf-panel-head">
+      <div><h2>Evolução da carteira</h2><p>Últimos 7 dias · Saldos em R$</p></div>
+      <select value={metric} aria-label="Indicador do histórico" onChange={e=>setMetric(e.target.value as Metric)}>
+        {Object.entries(metrics).map(([key,label])=><option key={key} value={key}>{label}</option>)}
+      </select>
+    </div>
+    {loaded&&history&&history.length>=2?<BalanceChart history={history} metric={metric}/>:
+      <div className="kf-no-history"><ChartNoAxesCombined size={26} aria-hidden="true"/>
+        {!loaded?'Carregando histórico…':history?'O gráfico aparecerá após o próximo registro horário.':'Histórico indisponível no momento.'}
+      </div>}
   </section>;
+}
+
+type Props={
+  cards:Card[]; date:string; loaded:boolean; history:MetricPoint[]|null;
+  filter:DueFilter; onPeriod:(key:Period)=>void;
+};
+export function DashboardMetrics({cards,date,loaded,history,filter,onPeriod}:Props) {
+  const {open,overdue,resolved}=useMemo(()=>dashboardMetrics(cards,date),[cards,date]);
+  const groups=useMemo(()=>summarizeDelays(cards,c=>daysLate(c.due,date)),[cards,date]);
+  const balance={amount:open.amount+overdue.amount,count:open.count+overdue.count};
+  const items=[
+    {key:'balance',icon:Wallet,data:balance,note:'em aberto'},
+    {key:'open',icon:CalendarDays,data:open,note:'inclui hoje'},
+    {key:'overdue',icon:Clock3,data:overdue,note:balance.amount?percent(overdue.amount,balance.amount)+' do saldo':''},
+    {key:'resolved',icon:CircleCheck,data:resolved,note:'quitados'},
+  ] as const;
+  const arcs=groups.map((g,i)=>{
+    const start=groups.slice(0,i).reduce((sum,x)=>sum+x.amount,0);
+    return {...g,start:100*start/(overdue.amount||1),size:100*g.amount/(overdue.amount||1)};
+  });
+  return <div aria-busy={!loaded} className="kf-overview">
+    <section className="kf-totals" aria-label="Resumo financeiro da carteira completa">
+      {items.map(({key,icon:Icon,data,note})=><article className={'kf-panel kf-stat kf-'+key} key={key}>
+        {key==='balance'&&<svg className="kf-engraving" aria-hidden="true" viewBox="0 0 160 130" fill="none">
+          {Array.from({length:15},(_,i)=><path key={i} d={'M'+(i*6)+' 136 C 110 '+(112+i*4)+' 70 '+(34+i*6)+' 168 '+(9+i*6)}/>)}
+        </svg>}
+        <h2><span><Icon size={17} aria-hidden="true"/></span>{metrics[key]}</h2>
+        <strong className={data.amount>=1000000000?'kf-large-sum':''}>{loaded?money(data.amount):'—'}</strong>
+        <p>{loaded?<>{titles(data.count)}{note&&<span>{key==='resolved'&&data.count===1?'quitado':note}</span>}</>:'Carregando…'}</p>
+      </article>)}
+    </section>
+    <div className="kf-insights">
+      <Trend history={history} loaded={loaded}/>
+      <section className="kf-panel kf-aging">
+        <div className="kf-panel-head"><div><h2>Faixas de atraso</h2><p>Por valor · Selecione para filtrar o quadro</p></div></div>
+        <div className="kf-breakdown">
+          <div className="kf-ring">
+            <svg viewBox="0 0 120 120" aria-hidden="true">
+              <circle cx="60" cy="60" r="51" fill="none" stroke="var(--kf-line)" strokeWidth="13"/>
+              {arcs.map(g=>g.size>0&&<circle key={g.key} className={'kf-'+g.key} cx="60" cy="60" r="51" pathLength="100"
+                fill="none" stroke="currentColor" strokeWidth="13" transform="rotate(-90 60 60)"
+                strokeDasharray={g.size-(g.size===100?0:Math.min(g.size*.08,.55))+' 100'} strokeDashoffset={-g.start}/>)}
+            </svg>
+            <div><strong>{loaded?overdue.count.toLocaleString('pt-BR'):'—'}</strong><span>{overdue.count===1?'vencido':'vencidos'}</span></div>
+          </div>
+          <div className="kf-ages">{groups.map(g=><button key={g.key} type="button" disabled={!loaded||!g.count}
+            aria-pressed={filter===g.key} aria-label={g.label+', '+titles(g.count)+', '+money(g.amount)} onClick={()=>onPeriod(g.key)}>
+            <i className={'kf-'+g.key}/><span>{g.label}</span><b>{loaded?money(g.amount):'—'}</b><ChevronRight size={14} aria-hidden="true"/>
+          </button>)}</div>
+        </div>
+      </section>
+    </div>
+  </div>;
 }
