@@ -1,7 +1,13 @@
 import {requireUser, audit as recordAudit} from '@/lib/auth';
 import { db, failure, sameOrigin, bucket } from "@/lib/server";
 
-function validDue(value: unknown) {
+import type { ReceivableImportRow } from '@/lib/csv-import';
+type ExistingTitle = {
+  id: string; document: string; due: string; amount: number;
+  paid: number; archived_at: string | null;
+};
+
+function validDue(value: unknown): value is string {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value))
     return false;
   const date = new Date(value + "T00:00:00Z");
@@ -14,7 +20,7 @@ export async function POST(request: Request) {
   try {
     const authUser=await requireUser(request);
     sameOrigin(request);
-    const body = (await request.json()) as any;
+    const body = (await request.json()) as {rows?:unknown[]; presentDocuments?:unknown[]};
     const sourceRows = body.rows,
       presentRaw = body.presentDocuments;
     if (
@@ -34,9 +40,10 @@ export async function POST(request: Request) {
         continue;
       documents.add(document.trim());
     }
-    const rows: any[] = [],
+    const rows: ReceivableImportRow[] = [],
       seen = new Set<string>();
-    for (const row of sourceRows) {
+    for (const value of sourceRows) {
+      const row = value as Record<string,unknown> | null;
       if (
         !row ||
         typeof row.document !== "string" ||
@@ -46,6 +53,7 @@ export async function POST(request: Request) {
         !row.customer.trim() ||
         row.customer.length > 200 ||
         !validDue(row.due) ||
+        typeof row.amount !== "number" ||
         !Number.isSafeInteger(row.amount) ||
         row.amount <= 0 ||
         typeof row.balance_display !== "string" ||
@@ -65,7 +73,11 @@ export async function POST(request: Request) {
       if (seen.has(document)) continue;
       seen.add(document);
       documents.add(document);
-      rows.push({ ...row, customer_id: row.customer_id || null, document });
+      rows.push({
+        document, customer_id: row.customer_id || null,
+        customer: row.customer, amount: row.amount, due: row.due,
+        charge_type: row.charge_type, seller: row.seller, balance_display: row.balance_display,
+      });
     }
     const d = db();
     const [allCustomers, existing] = await Promise.all([
@@ -74,18 +86,18 @@ export async function POST(request: Request) {
         .prepare(
           "SELECT id,document,due,amount,paid,archived_at FROM cards WHERE kind='title' AND document IS NOT NULL",
         )
-        .all(),
+        .all<ExistingTitle>(),
     ]);
     const customerIds = new Set(
-      (allCustomers.results as any[]).map((c) => String(c.id)),
+      allCustomers.results.map((c) => String(c.id)),
     );
     for (const row of rows)
       if (row.customer_id && !customerIds.has(row.customer_id))
         throw new Error(
           "Um cliente selecionado não existe mais. Atualize a prévia e tente novamente.",
         );
-    const oldByDocument = new Map<string, any>(
-      (existing.results as any[]).map((c) => [String(c.document), c]),
+    const oldByDocument = new Map<string, ExistingTitle>(
+      existing.results.map((c) => [String(c.document), c]),
     );
     const now = new Date().toISOString();
     for (let i = 0; i < rows.length; i += 40) {
@@ -112,7 +124,7 @@ export async function POST(request: Request) {
       );
       await d.batch(batch);
     }
-    const audit: any[] = [];
+    const audit: D1PreparedStatement[] = [];
     for (const row of rows) {
       const previous = oldByDocument.get(row.document);
       if (previous && previous.archived_at)
@@ -149,7 +161,7 @@ export async function POST(request: Request) {
             ),
         );
     }
-    const removed = (existing.results as any[]).filter(
+    const removed = existing.results.filter(
       (c) =>
         !c.archived_at &&
         !c.paid &&
@@ -165,7 +177,7 @@ export async function POST(request: Request) {
             .prepare(`SELECT id FROM files WHERE card_id IN (${marks})`)
             .bind(...ids)
             .all(),
-          fileIds = (fileRows.results as any[]).map((file) => String(file.id));
+          fileIds = fileRows.results.map((file) => String(file.id));
         for (let j = 0; j < fileIds.length; j += 1000)
           await bucket().delete(fileIds.slice(j, j + 1000));
         await d.batch([

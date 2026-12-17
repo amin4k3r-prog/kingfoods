@@ -1,4 +1,7 @@
 "use client";
+import Image from "next/image";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState, useEffect, useCallback, useRef } from "react";
 import {
   Plus,
@@ -8,8 +11,6 @@ import {
   CalendarDays,
   FileText,
   CheckCheck,
-  Wallet,
-  Clock3,
   X,
   Upload,
   Trash2,
@@ -50,7 +51,7 @@ import {
 import { Toaster } from "@/components/ui/sonner";
 import { toast } from "sonner";
 import { ThemeToggle } from "./theme";
-import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { Tabs, TabsContent } from "@/components/ui/tabs";
 import {
   Card,
   Attachment,
@@ -124,25 +125,37 @@ function parseAmount(raw: string): number | null {
     return null;
   return Math.round(n * 100);
 }
-async function api(body: unknown) {
-  const r = await fetch("/api/board", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  if (r.status === 401) {window.location.assign("/entrar");throw new Error("Sessão encerrada.");}
-  return readApiResponse<any>(r);
-}
-async function importApi(body: unknown) {
-  const r = await fetch("/api/import", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
-  if (r.status === 401) {window.location.assign("/entrar");throw new Error("Sessão encerrada.");}
-  return readApiResponse<any>(r);
-}
+type BoardData = {
+  cards: Card[];
+  metricHistory: MetricPoint[] | null;
+  columns: number[];
+  customers: Customer[];
+  files: Attachment[];
+};
+type BoardTool = {
+  registerTool: (tool:{
+    name: string;
+    description: string;
+    inputSchema: { type: "object"; properties: Record<string,never>; additionalProperties: false };
+    annotations: { readOnlyHint: boolean; untrustedContentHint: boolean };
+    execute: (input: Record<string,never>) => Promise<BoardData>;
+  }, options: {signal:AbortSignal}) => unknown;
+};
 export default function Home({user}:{user:AuthUser}) {
+  const router = useRouter();
+  const checkSession = useCallback((response:Response) => {
+    if (response.status === 401) {
+      router.replace("/entrar");
+      throw new Error("Sessão encerrada.");
+    }
+  },[router]);
+  async function post<T>(url:string,body:unknown) {
+    const response=await fetch(url,{
+      method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body),
+    });
+    checkSession(response);
+    return readApiResponse<T>(response);
+  }
   const [metricHistory,setMetricHistory]=useState<MetricPoint[]|null>(null);
   const [customerSearch,setCustomerSearch]=useState('');
   const [customerOptions,setCustomerOptions]=useState<Customer[]>([]);
@@ -187,11 +200,10 @@ export default function Home({user}:{user:AuthUser}) {
     [eventType, setEventType] = useState("message_sent"),
     [eventNote, setEventNote] = useState(""),
     [eventBusy, setEventBusy] = useState(false);
+  const lookupOpen=edit!==null || importOpen;
   useEffect(()=>{
-    if(!edit&&!importOpen)return;
+    if(!lookupOpen)return;
     const controller=new AbortController();
-    setCustomerLoading(true);
-    setCustomerOptions([]);
     const timer=setTimeout(()=>{
       fetch('/api/customers?'+new URLSearchParams({q:customerSearch,page:String(customerPage)}),{signal:controller.signal,cache:'no-store'})
         .then(readApiResponse<{customers:Customer[];page:number;pages:number;total:number}>)
@@ -200,17 +212,18 @@ export default function Home({user}:{user:AuthUser}) {
         .finally(()=>{if(!controller.signal.aborted)setCustomerLoading(false);});
     },300);
     return()=>{clearTimeout(timer);controller.abort();};
-  },[customerSearch,customerPage,edit?.id,!!edit,importOpen]);
+  },[customerSearch,customerPage,lookupOpen]);
   function customerPagination(){return <div className="flex flex-wrap items-center gap-2" aria-label="Páginas de clientes">
-    <button type="button" className="btn secondary" disabled={customerLoading||customerPage<=1} onClick={()=>{setCustomerLoading(true);setCustomerPage(p=>p-1);}}>Clientes anteriores</button>
+    <button type="button" className="btn secondary" disabled={customerLoading||customerPage<=1} onClick={()=>{setCustomerOptions([]);setCustomerLoading(true);setCustomerPage(p=>p-1);}}>Clientes anteriores</button>
     <span role="status">{customerLoading?'Buscando clientes…':customerSearchError?'Busca indisponível':customerTotal===0?'Nenhum cliente encontrado':`${customerTotal} clientes · Página ${customerPage} de ${customerPages}`}</span>
-    <button type="button" className="btn secondary" disabled={customerLoading||!!customerSearchError||customerPage>=customerPages} onClick={()=>{setCustomerLoading(true);setCustomerPage(p=>p+1);}}>Próximos clientes</button>
+    <button type="button" className="btn secondary" disabled={customerLoading||!!customerSearchError||customerPage>=customerPages} onClick={()=>{setCustomerOptions([]);setCustomerLoading(true);setCustomerPage(p=>p+1);}}>Próximos clientes</button>
   </div>;}
-  const refresh = useCallback(async () => {
-    try {
-      const r = await fetch("/api/board");
-      if (r.status === 401) {window.location.assign("/entrar");throw new Error("Sessão encerrada.");}
-      const d = await readApiResponse<any>(r);
+  const fetchBoard = useCallback(async (signal?:AbortSignal) => {
+    const response = await fetch("/api/board", {signal});
+    checkSession(response);
+    return readApiResponse<BoardData>(response);
+  },[checkSession]);
+  const applyBoard = useCallback((d:BoardData) => {
       setCards(d.cards);
       setMetricHistory(d.metricHistory??null);
       setSavedColumns(d.columns ?? []);
@@ -220,29 +233,35 @@ export default function Home({user}:{user:AuthUser}) {
       setError("");
       setNow(today());
       return d;
-    } catch (e) {
-      setError((e as Error).message);
-      throw e;
-    }
   }, []);
+  const refresh = useCallback(() => fetchBoard().then(applyBoard).catch((e:Error)=>{
+    setError(e.message);
+    throw e;
+  }),[fetchBoard,applyBoard]);
   useEffect(() => {
     if(view !== 'tasks' && view !== 'paid')return;
-    refresh().catch(() => {});
+    const controller = new AbortController();
+    fetchBoard(controller.signal).then(data=>{
+      if(!controller.signal.aborted) applyBoard(data);
+    }).catch((e:Error)=>{
+      if(!controller.signal.aborted) setError(e.message);
+    });
     const refreshWhenVisible = () => {
       if (document.visibilityState === "visible") refresh().catch(() => {});
     };
     const t = setInterval(refreshWhenVisible, 120000);
     document.addEventListener("visibilitychange", refreshWhenVisible);
     return () => {
+      controller.abort();
       clearInterval(t);
       document.removeEventListener("visibilitychange", refreshWhenVisible);
     };
-  }, [refresh,view]);
+  }, [refresh,view,fetchBoard,applyBoard]);
   useEffect(()=>{
     if(view==='analyses')fetch('/api/analyses?summary=1').then(readApiResponse<{overdue:number}>).then(data=>setAnalysisOverdue(Number(data.overdue)||0)).catch(()=>{});
   },[view]);
   useEffect(() => {
-    const ctx = (document as any).modelContext;
+    const ctx = (document as Document & {modelContext?: BoardTool}).modelContext;
     if (!ctx?.registerTool) return;
     const ctl = new AbortController();
     Promise.resolve(
@@ -256,7 +275,7 @@ export default function Home({user}:{user:AuthUser}) {
             additionalProperties: false,
           },
           annotations: { readOnlyHint: true, untrustedContentHint: true },
-          execute: async (input: any) => {
+          execute: async (input) => {
             if (!input || Object.keys(input).length)
               throw new Error("Nenhum parâmetro esperado");
             return refresh();
@@ -268,12 +287,14 @@ export default function Home({user}:{user:AuthUser}) {
     return () => ctl.abort();
   }, [refresh]);
   const open = (c?: Card, d?: number) => {
-    let b = c ? { ...c } : blank();
+    const b = c ? { ...c } : blank();
     if (d !== undefined) {
       const dt = new Date(today() + "T12:00:00Z");
       dt.setUTCDate(dt.getUTCDate() - d);
       b.due = dt.toISOString().slice(0, 10);
     }
+    setTitleEvents([]);
+    searchCustomers('');
     setEdit(b);
     setAmountText(
       c ? String((c.amount / 100).toFixed(2)).replace(".", ",") : "",
@@ -294,7 +315,7 @@ export default function Home({user}:{user:AuthUser}) {
   }
   async function mark(c: Card) {
     try {
-      await api({ action: "paid", id: c.id, paid: c.paid ? 0 : 1 });
+      await post("/api/board",{ action: "paid", id: c.id, paid: c.paid ? 0 : 1 });
       await refresh();
       toast.success(
         c.paid
@@ -329,14 +350,14 @@ export default function Home({user}:{user:AuthUser}) {
     };
     setBusy(true);
     try {
-      const r = await api({ action: "save", card: draft });
+      const r = await post<{id:string}>("/api/board",{ action: "save", card: draft });
       setEdit({ ...draft, id: r.id });
       for (const file of pending) {
         const form = new FormData();
         form.append("file", file);
         form.append("card", r.id);
         const res = await fetch("/api/files", { method: "POST", body: form });
-        if (!res.ok) throw new Error(((await res.json()) as any).error);
+        if (!res.ok) await readApiResponse(res);
         setPending((p) => p.filter((x) => x !== file));
       }
       await refresh();
@@ -389,7 +410,7 @@ export default function Home({user}:{user:AuthUser}) {
     setImportBusy(true);
     setImportError("");
     try {
-      const result = await importApi({
+      const result = await post<{created:number;updated:number;removed:number}>("/api/import",{
         rows: importPreview.rows,
         presentDocuments: importPreview.presentDocuments,
       });
@@ -408,7 +429,7 @@ export default function Home({user}:{user:AuthUser}) {
   async function deleteAllTitles() {
     setDeleteAllBusy(true);
     try {
-      const result = await api({ action: "delete_all_titles" });
+      const result = await post<{deleted:number}>("/api/board",{ action: "delete_all_titles" });
       setDeleteAllOpen(false);
       await refresh();
       toast.success(`${result.deleted} título(s) excluído(s).`);
@@ -419,31 +440,21 @@ export default function Home({user}:{user:AuthUser}) {
     }
   }
   useEffect(() => {
-    if (!edit?.id || edit.kind !== "title") {
-      setTitleEvents([]);
-      return;
-    }
-    fetch("/api/title-history?card=" + encodeURIComponent(edit.id))
-      .then(async (r) => (await r.json()) as { events?: TitleEvent[] })
-      .then((d) => setTitleEvents(d.events ?? []))
-      .catch(() => setTitleEvents([]));
+    if (!edit?.id || edit.kind !== "title") return;
+    const controller=new AbortController();
+    fetch("/api/title-history?card=" + encodeURIComponent(edit.id),{signal:controller.signal})
+      .then(readApiResponse<{events:TitleEvent[]}>)
+      .then(d=>{if(!controller.signal.aborted)setTitleEvents(d.events);})
+      .catch(()=>{if(!controller.signal.aborted)setTitleEvents([]);});
+    return ()=>controller.abort();
   }, [edit?.id, edit?.kind]);
   async function recordTitleEvent() {
     if (!edit?.id) return;
     setEventBusy(true);
     try {
-      const r = await fetch("/api/title-history", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          card: edit.id,
-          event_type: eventType,
-          note: eventNote,
-        }),
+      const d = await post<TitleEvent>("/api/title-history", {
+        card: edit.id, event_type: eventType, note: eventNote,
       });
-      const d = (await r.json()) as any;
-      if (r.status === 401) {window.location.assign("/entrar");throw new Error("Sessão encerrada.");}
-  if (!r.ok) throw new Error(d.error);
       setTitleEvents((list) => [d, ...list]);
       setEventNote("");
       toast.success("Registro adicionado ao histórico deste título.");
@@ -458,7 +469,6 @@ export default function Home({user}:{user:AuthUser}) {
   const currentImportLinkPage = Math.min(importLinkPage, importLinkPages - 1);
   const activeCards = cards.filter((c) => !c.archived_at),
     unpaid = activeCards.filter((c) => !c.paid),
-    overdue = unpaid.filter((c) => daysLate(c.due, now) > 0),
     paid = activeCards.filter((c) => c.paid),
     archived = cards.filter((c) => !!c.archived_at),
     customerById = new Map(customers.map((c) => [c.id, c]));
@@ -622,7 +632,7 @@ export default function Home({user}:{user:AuthUser}) {
               <small>Administrador</small>
             </span>
           </span>
-          <button className="icon-button" title="Sair" aria-label="Sair" onClick={async()=>{await fetch('/api/auth',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'logout'})});window.location.assign('/entrar')}}><LogOut size={18}/></button>
+          <button className="icon-button" title="Sair" aria-label="Sair" onClick={async()=>{await fetch('/api/auth',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'logout'})});router.replace('/entrar')}}><LogOut size={18}/></button>
         </div>
       </header>
       <main>
@@ -635,6 +645,7 @@ export default function Home({user}:{user:AuthUser}) {
             <button
               className="secondary-button import-button"
               onClick={() => {
+                searchCustomers('');
                 setImportOpen(true);
                 setImportPreview(null);
                 setImportError("");
@@ -660,9 +671,9 @@ export default function Home({user}:{user:AuthUser}) {
         <Tabs value={view} onValueChange={(v) => setView(v)}>
           <div className="workspace-shell">
             <aside className="app-sidebar" aria-label="Navegação principal">
-              <a className="brand" href="/" aria-label="King Foods — início">
-                <img className="brand-logo-image" src="/king-foods-logo-transparent.png" alt="King Foods" />
-              </a>
+              <Link className="brand" href="/" onClick={()=>setView("tasks")} aria-label="King Foods — início">
+                <Image className="brand-logo-image" src="/king-foods-logo-transparent.png" width={1466} height={1073} alt="King Foods" />
+              </Link>
               <span className="sidebar-label">GESTÃO</span>
               <button
                 className={view === "tasks" ? "active" : ""}
@@ -818,7 +829,7 @@ export default function Home({user}:{user:AuthUser}) {
             if (days.includes(day)) { setColumnError("Essa coluna já existe."); return; }
             setColumnBusy(true); setColumnError("");
             try {
-              await api({ action: "add_column", day });
+              await post("/api/board",{ action: "add_column", day });
               setSavedColumns(current => [...new Set([...current, day])]);
               setColumnOpen(false); toast.success(`Coluna D+${day} criada`);
             } catch (error) { setColumnError((error as Error).message); }
@@ -1355,7 +1366,7 @@ export default function Home({user}:{user:AuthUser}) {
             <AlertDialogAction
               onClick={async () => {
                 try {
-                  await api({ action: "delete", id: edit?.id });
+                  await post("/api/board",{ action: "delete", id: edit?.id });
                   setEdit(null);
                   await refresh();
                   toast.success("Cartão excluído");

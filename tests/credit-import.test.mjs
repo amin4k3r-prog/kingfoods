@@ -4,7 +4,7 @@ import ts from 'typescript';
 import {readFileSync} from 'node:fs';
 const source=readFileSync(new URL('../lib/credit-import.ts',import.meta.url),'utf8').replace("'./credit-policy'",JSON.stringify(new URL('../lib/credit-policy.ts',import.meta.url).href));
 const js=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}}).outputText;
-const {parseReport,suggestMapping,convertReport,parcelaCents,reportDate}=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'));
+const {parseReport,suggestMapping,convertReport,parcelaCents}=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'));
 const csv='Documento;Emissão;Cliente;Valor Parcela;Juros;Multa;Desconto\n21938-2-1;01/09/2026;Cliente A;10.000,00;900;700;100\n21938-2-2;01/09/2026;Cliente A;17.940,57;500;500;0\n999-1-1;02/09/2026;Cliente B;1,00;0;0;0';
 test('maps only Valor Parcela and filters customer',()=>{const table=parseReport(csv),map=suggestMapping(table.headers),p=convertReport(table,map,'purchases','Cliente A','c','file.csv','2026-10-01');assert.equal(p.invalid.length,0);assert.equal(p.report.rows.length,2);assert.equal(p.report.rows.reduce((n,r)=>n+r.amount,0),2794057);assert.equal(p.excluded,1);assert.equal(p.report.rows[1].purchase,'21938-2')});
 test('no fallback to juros or saldo',()=>{const table=parseReport(csv),map=suggestMapping(table.headers);assert.throws(()=>convertReport(table,{...map,amount:4},'purchases','Cliente A','c','file.csv','2026-10-01'))});

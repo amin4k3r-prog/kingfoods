@@ -45,7 +45,7 @@ export async function POST(request:Request){try{
  const byId=new Map(customers.map(c=>[c.id,c]));
  const rows=await d.prepare(`SELECT * FROM credit_analyses WHERE customer_id IN (${placeholders}) ORDER BY started_at DESC,id DESC`).bind(...ids).all();
  const records=new Map<string,AnalysisRecord[]>();for(const row of rows.results as AnalysisRecord[])records.set(row.customer_id,[...(records.get(row.customer_id)??[]),row]);
- const operations:any[]=[];
+ const operations:D1PreparedStatement[]=[];
  const addEvent=(customer:AnalysisCustomer,analysisId:string|null,from:string,to:string,eventType:string,note:string)=>operations.push(d.prepare('INSERT INTO analysis_events(id,customer_id,analysis_id,event_type,from_state,to_state,responsible,note,occurred_at) VALUES(?,?,?,?,?,?,?,?,?)').bind(crypto.randomUUID(),customer.id,analysisId,eventType,from,to,actor,note,now));
  if(action==='set_curve'){
   if(ids.length!==1)throw new Error('Altere a curva de um cliente por vez.');

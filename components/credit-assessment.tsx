@@ -1,6 +1,6 @@
 'use client';
 import {useEffect,useRef,useState} from 'react';
-import {calculate,initialInput,rankNames,type Input,type Context,type Result,type Snapshot,type PaidRow,type PurchaseRow,type Report} from '@/lib/credit-policy';
+import {calculate,initialInput,type Input,type Context,type Result,type Snapshot,type PaidRow,type PurchaseRow,type Report} from '@/lib/credit-policy';
 import {parseReport,suggestMapping,convertReport,matchReportCustomer,paidFromPurchases,type Mapping} from '@/lib/credit-import';
 import {readCreditFile} from '@/lib/credit-excel';
 import {readApiResponse} from '@/lib/api-response';
@@ -10,10 +10,11 @@ type ImportState={kind:'paid'|'purchases';fileName:string;table:ReturnType<typeo
 export function CreditAssessment({customerId,onChanged}:{customerId:string;onChanged:()=>Promise<unknown>}){
  const [data,setData]=useState<Data|null>(null),[input,setInput]=useState<Input>(initialInput),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[upload,setUpload]=useState<ImportState|null>(null);
  const importPanel=useRef<HTMLElement|null>(null);
- useEffect(()=>{if(upload)importPanel.current?.scrollIntoView({behavior:'smooth',block:'start'});},[upload?.fileName,upload?.kind]);
+ const uploadFile=upload?.fileName,uploadKind=upload?.kind;
+ useEffect(()=>{if(uploadKind)importPanel.current?.scrollIntoView({behavior:'smooth',block:'start'});},[uploadFile,uploadKind]);
  const set=<K extends keyof Input>(key:K,value:Input[K])=>{setInput(old=>({...old,[key]:value}));setNotice('');};
  async function load(){const next=await readApiResponse<Data>(await fetch('/api/credit-assessment?id='+encodeURIComponent(customerId),{cache:'no-store'}));setData(next);setInput({...initialInput,...next.records.find(r=>r.payload)?.payload?.input});}
- useEffect(()=>{let active=true;setData(null);setError('');fetch('/api/credit-assessment?id='+encodeURIComponent(customerId),{cache:'no-store'}).then(r=>readApiResponse<Data>(r)).then(next=>{if(active){setData(next);setInput({...initialInput,...next.records.find(r=>r.payload)?.payload?.input});}}).catch(e=>{if(active)setError(e.message)});return()=>{active=false};},[customerId]);
+ useEffect(()=>{let active=true;fetch('/api/credit-assessment?id='+encodeURIComponent(customerId),{cache:'no-store'}).then(r=>readApiResponse<Data>(r)).then(next=>{if(active){setData(next);setInput({...initialInput,...next.records.find(r=>r.payload)?.payload?.input});}}).catch(e=>{if(active)setError(e.message)});return()=>{active=false};},[customerId]);
  let result:Result|null=null,calculationError='';try{if(data)result=calculate(input,data.context);}catch(e){calculationError=(e as Error).message;}
  async function save(action:'save'|'apply'){setBusy(true);setError('');try{await readApiResponse(await fetch('/api/credit-assessment',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:customerId,revision:data?.revision,input,action})}));await load();await onChanged();setNotice(action==='apply'?'Resultados calculados atualizados no cadastro.':'Rascunho salvo.');}catch(e){setError((e as Error).message)}finally{setBusy(false)}}
  async function openImport(file:File|undefined,kind:'paid'|'purchases'){if(!file)return;setError('');try{const table=await readCreditFile(await file.arrayBuffer(),file.name),mapping=suggestMapping(table.headers);const values=mapping.customer>=0?[...new Set(table.rows.map(r=>r[mapping.customer]).filter(Boolean))]:[];const candidate=data?matchReportCustomer(values,data.customer):'';setUpload({kind,fileName:file.name,table,mapping,customerValue:candidate,confirmed:false});}catch(e){setError((e as Error).message)}}

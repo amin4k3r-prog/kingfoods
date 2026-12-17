@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {calculate,initialInput,rankFor,activityPoints,relationshipPoints,frequencyPoints,completeMonths,monthsBefore,purchaseKey,MODEL} from '../lib/credit-policy.ts';
+import {calculate,initialInput,rankFor,activityPoints,relationshipPoints,frequencyPoints,completeMonths,monthsBefore,purchaseKey} from '../lib/credit-policy.ts';
 const c={day:'2026-10-01',customerId:'c',registrationComplete:true,missingRegistration:[]};
 const report=rows=>({customerId:'c',fileName:'test.csv',customerLabel:'Cliente',rows});
 const full={...initialInput,kind:'new',restriction:'clear',openingDate:'2020-01-01',otherSupplier:true,creditScore:1000};
