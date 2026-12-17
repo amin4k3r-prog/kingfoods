@@ -1,17 +1,16 @@
 export type SellerTitle={id:string;document:string|null;title:string;customer_id:string|null;customer:string|null;due:string;amount:number;seller:string|null;customer_code:string|null;customer_name:string|null;customer_seller:string|null};
-export type DueOrder='oldest'|'newest';
 export type ReportTitle=SellerTitle&{sellerLabel:string;clientLabel:string;days:number;status:string;level:number};
 export const reportMoney=(cents:number)=>new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(cents/100);
 export const reportDate=(date:string)=>date.split('-').reverse().join('/');
 export const reportDay=(now=new Date())=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).format(now);
 export const daysLabel=(days:number)=>`${days} ${days===1?'dia':'dias'}`;
 const sellerName=(value:string|null)=>value?.trim()&& !['não informado','nao informado'].includes(value.trim().toLocaleLowerCase('pt-BR'))?value.trim():'';
-export function prepareSellerTitles(rows:SellerTitle[],day=reportDay(),order:DueOrder='newest'):ReportTitle[]{
+export function prepareSellerTitles(rows:SellerTitle[],day=reportDay()):ReportTitle[]{
  return [...new Map(rows.map(row=>[row.id,row])).values()].map(row=>{
   const days=Math.max(0,Math.floor((Date.parse(day+'T12:00:00Z')-Date.parse(row.due+'T12:00:00Z'))/86400000));
   if(!Number.isFinite(days)||!Number.isSafeInteger(row.amount)||row.amount<0)throw new Error('Há um título com data ou valor inválido. Confira o cadastro antes de exportar.');
   return {...row,sellerLabel:sellerName(row.seller)||sellerName(row.customer_seller)||'Sem vendedor informado',clientLabel:row.customer_name||row.customer||'Cliente não informado',days,status:row.due<day?'Vencido':row.due===day?'Vence hoje':'A vencer',level:days>=30?3:days>=15?2:days>=5?1:0};
- }).filter(row=>row.days>0).sort((a,b)=>(order==='newest'?b.due.localeCompare(a.due):a.due.localeCompare(b.due))||(a.document??a.title).localeCompare(b.document??b.title,'pt-BR')||a.id.localeCompare(b.id));
+ }).filter(row=>row.days>0).sort((a,b)=>b.due.localeCompare(a.due)||(a.document??a.title).localeCompare(b.document??b.title,'pt-BR')||a.id.localeCompare(b.id));
 }
 export function filterSellerTitles(rows:ReportTitle[], seller:string){
   return seller==='' ? rows : rows.filter(row=>row.sellerLabel===seller);
@@ -69,9 +68,9 @@ export function customerPdfKey(row:SellerTitle){
   return row.customer_id?.trim() ? 'customer:'+row.customer_id : 'title:'+row.id;
 }
 
-export function buildSellerPdf(input:SellerTitle[], issued=new Date(), order:DueOrder='newest', logo?:string):Uint8Array {
+export function buildSellerPdf(input:SellerTitle[], issued=new Date(), logo?:string):Uint8Array {
   const day=reportDay(issued);
-  const rows=prepareSellerTitles(input,day,order);
+  const rows=prepareSellerTitles(input,day);
   if(!rows.length) throw new Error('Selecione ao menos um título.');
   const client=rows[0];
   if(rows.some(row=>customerPdfKey(row)!==customerPdfKey(client))){
@@ -209,13 +208,13 @@ function safeFilePart(value:string){
   return value.normalize('NFC').replace(/[^a-zA-Z0-9À-ÿ]+/g,'-').slice(0,70).replace(/^-+|-+$/g,'');
 }
 
-export async function buildSellerDownload(rows:ReportTitle[],issued=new Date(),order:DueOrder='newest',logo?:string){
+export async function buildSellerDownload(rows:ReportTitle[],issued=new Date(),logo?:string){
   const day=reportDay(issued);
   const groups=groupCustomerTitles(rows);
   if(!groups.size) throw new Error('Selecione ao menos um título.');
   if(groups.size===1){
     const name=safeFilePart(rows[0].clientLabel)||'Cliente';
-    return {name:'King-Foods-'+name+'-'+day+'.pdf',type:'application/pdf',bytes:buildSellerPdf(rows,issued,order,logo)};
+    return {name:'King-Foods-'+name+'-'+day+'.pdf',type:'application/pdf',bytes:buildSellerPdf(rows,issued,logo)};
   }
 
   const {zipSync}=await import('fflate');
@@ -228,7 +227,7 @@ export async function buildSellerDownload(rows:ReportTitle[],issued=new Date(),o
     const number=String(++index).padStart(3,'0');
     // A sequence number keeps same-name customers from overwriting each other.
     const filename=[number,'King-Foods',name,ref,day].filter(Boolean).join('-')+'.pdf';
-    files[filename]=buildSellerPdf(titles,issued,order,logo);
+    files[filename]=buildSellerPdf(titles,issued,logo);
     if(index%20===0) await new Promise(resolve=>setTimeout(resolve,0));
   }
   return {name:'King-Foods-Cobrancas-'+day+'.zip',type:'application/zip',bytes:zipSync(files,{level:1})};

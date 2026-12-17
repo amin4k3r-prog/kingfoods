@@ -3,17 +3,16 @@ import {useEffect,useMemo,useState} from 'react';
 import {FileDown} from 'lucide-react';
 import {Dialog,DialogContent,DialogTitle,DialogDescription} from '@/components/ui/dialog';
 import {readApiResponse} from '@/lib/api-response';
-import {ALL_RECIPIENTS,filterSellerTitles,groupCustomerTitles,selectedRecipients,verifyCustomerSelection,prepareSellerTitles,groupSellerTitles,reportDay,reportDate,reportMoney,daysLabel,type SellerTitle,type DueOrder} from '@/lib/seller-report';
+import {ALL_RECIPIENTS,filterSellerTitles,groupCustomerTitles,selectedRecipients,verifyCustomerSelection,prepareSellerTitles,groupSellerTitles,reportDay,reportDate,reportMoney,daysLabel,type SellerTitle} from '@/lib/seller-report';
 
 export function SellerReportDialog(){
  const [open,setOpen]=useState(false),[rows,setRows]=useState<SellerTitle[]>([]),[seller,setSeller]=useState(''),[selected,setSelected]=useState<Set<string>>(new Set()),[loading,setLoading]=useState(false),[generating,setGenerating]=useState(false),[error,setError]=useState('');
  const [recipient,setRecipient]=useState('');
- const [day,setDay]=useState(reportDay),[dueOrder,setDueOrder]=useState<DueOrder>('newest');
+ const [day,setDay]=useState(reportDay);
  function openReport(){
   setLoading(true);
   setRows([]);
   setSeller('');
-  setDueOrder('newest');
   setError('');
   setRecipient('');
   setSelected(new Set());
@@ -24,7 +23,7 @@ export function SellerReportDialog(){
   fetch('/api/seller-report',{cache:'no-store',signal:controller.signal}).then(readApiResponse<{rows:SellerTitle[]}>).then(data=>{if(controller.signal.aborted)return;setRows(data.rows);}).catch(e=>{if(!controller.signal.aborted)setError(e.message);}).finally(()=>{if(!controller.signal.aborted)setLoading(false);});
   return()=>controller.abort();
  },[open]);
- const titles=useMemo(()=>prepareSellerTitles(rows,day,dueOrder),[rows,day,dueOrder]);
+ const titles=useMemo(()=>prepareSellerTitles(rows,day),[rows,day]);
  const groups=useMemo(()=>groupSellerTitles(titles),[titles]);
  const visible=filterSellerTitles(titles,seller);
  const chosen=titles.filter(row=>selected.has(row.id));
@@ -47,7 +46,7 @@ export function SellerReportDialog(){
   const response=await fetch('/api/seller-report',{cache:'no-store'});
   const data=await readApiResponse<{rows:SellerTitle[]}>(response);
   const issued=new Date(),currentDay=reportDay(issued);
-  const fresh=prepareSellerTitles(data.rows,currentDay,dueOrder);
+  const fresh=prepareSellerTitles(data.rows,currentDay);
   const available=fresh.filter(row=>selected.has(row.id));
   setRows(data.rows);
   setDay(currentDay);
@@ -66,7 +65,7 @@ export function SellerReportDialog(){
     throw error;
   }
   const {buildSellerDownload,loadSellerLogo}=await import('@/lib/seller-report');
-  const file=await buildSellerDownload(exportRows,issued,dueOrder,await loadSellerLogo());
+  const file=await buildSellerDownload(exportRows,issued,await loadSellerLogo());
   const url=URL.createObjectURL(new Blob([file.bytes as BlobPart],{type:file.type}));
   const anchor=document.createElement('a');
   anchor.href=url;
@@ -84,12 +83,6 @@ export function SellerReportDialog(){
     <select value={seller} disabled={generating} onChange={e=>setSeller(e.target.value)}>
       <option value="">TODOS · {titles.length} títulos · {chosen.length} selecionados</option>
       {groups.map(([name,list])=><option key={name} value={name}>{name} · {list.length} títulos · {list.filter(row=>selected.has(row.id)).length} selecionados</option>)}
-    </select>
-   </label>
-   <label>Ordenar por vencimento
-    <select value={dueOrder} disabled={generating} onChange={e=>setDueOrder(e.target.value as DueOrder)}>
-      <option value="newest">Mais recente primeiro</option>
-      <option value="oldest">Mais antigo primeiro</option>
     </select>
    </label>
    <div className="seller-report-actions">
