@@ -9,7 +9,17 @@ export function SellerReportDialog(){
  const [open,setOpen]=useState(false),[rows,setRows]=useState<SellerTitle[]>([]),[seller,setSeller]=useState(''),[selected,setSelected]=useState<Set<string>>(new Set()),[loading,setLoading]=useState(false),[generating,setGenerating]=useState(false),[error,setError]=useState('');
  const [recipient,setRecipient]=useState('');
  const [day,setDay]=useState(reportDay),[dueOrder,setDueOrder]=useState<DueOrder>('oldest');
- useEffect(()=>{if(!open)return;const controller=new AbortController();setLoading(true);setError('');setRecipient('');setSelected(new Set());setDay(reportDay());
+ function openReport(){
+  setLoading(true);
+  setRows([]);
+  setSeller('');
+  setError('');
+  setRecipient('');
+  setSelected(new Set());
+  setDay(reportDay());
+  setOpen(true);
+ }
+ useEffect(()=>{if(!open)return;const controller=new AbortController();
   fetch('/api/seller-report',{cache:'no-store',signal:controller.signal}).then(readApiResponse<{rows:SellerTitle[]}>).then(data=>{if(controller.signal.aborted)return;const groups=groupSellerTitles(prepareSellerTitles(data.rows));setRows(data.rows);setSeller(groups[0]?.[0]??'');}).catch(e=>{if(!controller.signal.aborted)setError(e.message);}).finally(()=>{if(!controller.signal.aborted)setLoading(false);});
   return()=>controller.abort();
  },[open]);
@@ -37,7 +47,7 @@ export function SellerReportDialog(){
   const name=exportRows[0].clientLabel.replace(/[^a-zA-Z0-9À-ÿ]+/g,'-').slice(0,70);
   const url=URL.createObjectURL(new Blob([bytes as BlobPart],{type:'application/pdf'}));const anchor=document.createElement('a');anchor.href=url;anchor.download=`King-Foods-${name}-${currentDay}.pdf`;document.body.appendChild(anchor);anchor.click();anchor.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
  }catch(e){setError((e as Error).message||'Não foi possível gerar o PDF.');}finally{setGenerating(false);}}
- return <><button type="button" className="secondary-button" onClick={()=>setOpen(true)}><FileDown size={17}/> Emitir relatório de cobrança</button>
+ return <><button type="button" className="secondary-button" onClick={openReport}><FileDown size={17}/> Emitir relatório de cobrança</button>
  <Dialog open={open} onOpenChange={value=>{if(!generating)setOpen(value);}}><DialogContent className="seller-report-dialog">
   <DialogTitle>Emitir relatório de cobrança</DialogTitle><DialogDescription>Selecione os títulos vencidos e em aberto. Cada PDF inclui apenas um cliente. Títulos sem cadastro vinculado são exportados separadamente.</DialogDescription>
   {loading?<p role="status">Carregando títulos vencidos…</p>:<>
