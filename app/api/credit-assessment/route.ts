@@ -1,11 +1,12 @@
 import {requireUser} from '@/lib/auth';
 import {db,failure,sameOrigin} from '@/lib/server';
 import {today} from '@/lib/board';
+import type {Customer} from '@/lib/board';
 import type {AnalysisRecord} from '@/lib/analysis';
 import {calculate,initialInput,MODEL,marker,unpack,displayNotes,type Input,type Context} from '@/lib/credit-policy';
 async function hash(value:string){return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value))),b=>b.toString(16).padStart(2,'0')).join('');}
 async function data(id:string){
- const d=db(),customer=await d.prepare('SELECT * FROM customers WHERE id=?').bind(id).first<Record<string,any>>();if(!customer)throw new Error('Cliente não encontrado.');
+ const d=db(),customer=await d.prepare('SELECT * FROM customers WHERE id=?').bind(id).first<Omit<Customer,'photo_url'> & {photo_key:string|null}>();if(!customer)throw new Error('Cliente não encontrado.');
  const requirements:[string,boolean][]=[['Código do cliente',!!String(customer.customer_code??'').trim()],['Nome do titular',!!String(customer.name??'').trim()],['CPF/CNPJ',!!String(customer.tax_id??'').trim()],['Responsável pelo pagamento',!!String(customer.payer_name??'').trim()],['Telefone',!!String(customer.phone??'').trim()],['WhatsApp ou e-mail',!!String(customer.payer_contact??'').trim()],['Endereço de entrega',!!String(customer.delivery_address??'').trim()],['Endereço confirmado',customer.address_confirmed===1],['Foto da fachada/local',!!String(customer.photo_key??'').trim()]];
  const missingRegistration=requirements.filter(([,present])=>!present).map(([label])=>label);
  const context:Context={day:today(),customerId:id,registrationComplete:missingRegistration.length===0,missingRegistration};
@@ -28,7 +29,7 @@ export async function POST(request:Request){try{
  const notes=marker+JSON.stringify({model:MODEL,savedAt:now,input,result,report,context:current.context});
  if(new TextEncoder().encode(notes).length>1_500_000)throw new Error('O histórico importado ficou muito extenso. Use relatórios menores para esta análise.');
  const open=current.records.find(r=>['in_progress','awaiting_approval'].includes(r.status)),analysisId=open?.id??crypto.randomUUID();
- const ops:any[]=[];
+ const ops:D1PreparedStatement[]=[];
  ops.push(d.prepare('INSERT INTO analysis_events(id,customer_id,analysis_id,event_type,from_state,to_state,responsible,note,occurred_at) VALUES(?,?,?,?,?,?,?,?,?)').bind('credit-v2:'+id+':'+current.revision,id,open?.id??null,'version_guard',open?.status??null,status,actor,'Gravação da versão atual.',now));
  if(open){
   ops.push(d.prepare('INSERT INTO analysis_events(id,customer_id,analysis_id,event_type,from_state,to_state,responsible,note,occurred_at) VALUES(?,?,?,?,?,?,?,?,?)').bind(crypto.randomUUID(),id,analysisId,'previous_snapshot',open.status,open.status,actor,open.notes,now));

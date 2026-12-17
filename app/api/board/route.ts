@@ -2,8 +2,15 @@ import {withTitleLabels} from '@/lib/title-label-store';
 import {requireUser, audit} from '@/lib/auth';
 import { DEFAULT_DAYS } from "@/lib/columns";
 import {recordMetricHistory} from '@/lib/metric-history';
-import {today,type Card} from '@/lib/board';
+import {today,type Card,type Customer} from '@/lib/board';
 import { db, failure, sameOrigin, bucket } from "@/lib/server";
+type BoardAction =
+  | {action:'add_column'; day:number}
+  | {action:'save'; card:Pick<Card,'title'|'due'|'amount'|'kind'|'notes'|'document'|'customer_id'> & {id?:string}}
+  | {action:'paid'; id:string; paid:number}
+  | {action:'delete'; id:string}
+  | {action:'delete_all_titles'; id?:never};
+
 export async function GET(request:Request) {
   try {
     await requireUser(request);
@@ -17,10 +24,10 @@ export async function GET(request:Request) {
         .prepare(
           "SELECT id,tax_id,name,payer_name,phone,payer_contact,delivery_address,address_confirmed,risk_class,portfolio_curve,customer_code,seller_name,last_sale_date,address,city,category,credit_limit,credit_term_days,created_at,updated_at,photo_key FROM customers WHERE id IN (SELECT DISTINCT customer_id FROM cards WHERE customer_id IS NOT NULL) ORDER BY name COLLATE NOCASE",
         )
-        .all(),
-      d.prepare('SELECT day FROM "columns" ORDER BY day').all(),
+        .all<Omit<Customer,'photo_url'> & {photo_key:string|null}>(),
+      d.prepare('SELECT day FROM "columns" ORDER BY day').all<{day:number}>(),
     ]);
-    const customers = (u.results as any[]).map(
+    const customers = u.results.map(
       ({ photo_key, ...customer }) => ({
         ...customer,
         photo_url: photo_key
@@ -31,7 +38,7 @@ export async function GET(request:Request) {
     let metricHistory=null;
     try { metricHistory=await recordMetricHistory(d,c.results as Card[],today()); }
     catch(e) { console.error('Histórico de métricas indisponível',e); }
-    return Response.json({ cards: await withTitleLabels(d,c.results as Card[]), files: f.results, customers, metricHistory, columns: columns.results.map((row: any) => row.day) },{headers:{'Cache-Control':'private, no-store'}});
+    return Response.json({ cards: await withTitleLabels(d,c.results as Card[]), files: f.results, customers, metricHistory, columns: columns.results.map((row) => row.day) },{headers:{'Cache-Control':'private, no-store'}});
   } catch (e) {
     return failure(e);
   }
@@ -40,7 +47,7 @@ export async function POST(r: Request) {
   try {
     const authUser=await requireUser(r);
     sameOrigin(r);
-    const b = (await r.json()) as any;
+    const b = (await r.json()) as BoardAction;
     const d = db();
     if (b.action === "add_column") {
       if (!Number.isInteger(b.day) || b.day < 1 || b.day > 3650)
@@ -140,7 +147,7 @@ export async function POST(r: Request) {
       const title = (await d
         .prepare("SELECT kind FROM cards WHERE id=?")
         .bind(b.id)
-        .first()) as any;
+        .first<{kind:string}>());
       if (title?.kind === "title") {
         const eventType = b.paid ? "payment_confirmed" : "reopened";
         await d.batch([
@@ -181,12 +188,12 @@ export async function POST(r: Request) {
             "SELECT files.id FROM files JOIN cards ON cards.id=files.card_id WHERE cards.kind='title'",
           )
           .all(),
-        fileIds = (f.results as any[]).map((x) => String(x.id));
+        fileIds = f.results.map((x) => String(x.id));
       for (let i = 0; i < fileIds.length; i += 1000)
         await bucket().delete(fileIds.slice(i, i + 1000));
       const count = (await d
         .prepare("SELECT COUNT(*) AS total FROM cards WHERE kind='title'")
-        .first()) as any;
+        .first<{total:number}>());
       await d.batch([
         d.prepare(
           "DELETE FROM files WHERE card_id IN (SELECT id FROM cards WHERE kind='title')",

@@ -1,4 +1,7 @@
-export function neveraPayload(customer:Record<string,any>,actor:string,now=new Date()){
+import type {Customer} from './board';
+
+export type NeveraCustomer=Pick<Customer,'id'|'customer_code'|'tax_id'|'name'|'credit_limit'>;
+export function neveraPayload(customer:NeveraCustomer,actor:string,now=new Date()){
  const code=String(customer.customer_code??'').trim(),taxId=String(customer.tax_id??'').replace(/\D/g,''),limitCents=customer.credit_limit;
  if(!/^\d{1,20}$/.test(code)||![11,14].includes(taxId.length))throw new Error('Confira o código numérico e o CPF/CNPJ do cliente antes de enviar ao Nevera.');
  if(!Number.isSafeInteger(limitCents)||limitCents<0)throw new Error('O cliente precisa ter um limite válido salvo no cadastro.');

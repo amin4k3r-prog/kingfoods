@@ -1,5 +1,6 @@
 'use client';
 
+import {useRouter} from 'next/navigation';
 import {useEffect, useRef, useState, type FormEvent} from 'react';
 import {ArrowRight, Eye, EyeOff, KeyRound, LockKeyhole, ShieldCheck, UserRound, Wallet} from 'lucide-react';
 import {readApiResponse} from '@/lib/api-response';
@@ -8,6 +9,7 @@ import './login.css';
 type AuthStatus = {setup?: boolean; setupAllowed?: boolean};
 
 export default function LoginScreen() {
+  const router=useRouter();
   const [setup, setSetup] = useState<boolean | null>(null);
   const [setupAllowed, setSetupAllowed] = useState(false);
   const [name, setName] = useState('');
@@ -95,7 +97,7 @@ export default function LoginScreen() {
         setNotice('Administrador criado. Entre com seu login e senha.');
       } else {
         navigating = true;
-        window.location.assign('/');
+        router.replace('/');
       }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Não foi possível entrar. Tente novamente.');
