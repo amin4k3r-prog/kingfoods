@@ -60,11 +60,19 @@ function moneyWidth(value:string, size:number) {
   return Array.from(value).reduce((n,c)=>n+(c==='R'?722:/[\s.,]/.test(c)?278:556),0)*size/1000;
 }
 
+// Never combine unrelated titles on the basis of a display name alone.
+export function customerPdfKey(row:SellerTitle){
+  return row.customer_id?.trim() ? 'customer:'+row.customer_id : 'title:'+row.id;
+}
+
 export function buildSellerPdf(input:SellerTitle[], issued=new Date(), order:DueOrder='oldest', logo?:string):Uint8Array {
   const day=reportDay(issued);
   const rows=prepareSellerTitles(input,day,order);
   if(!rows.length) throw new Error('Selecione ao menos um título.');
-  const groups=groupSellerTitles(rows);
+  const client=rows[0];
+  if(rows.some(row=>customerPdfKey(row)!==customerPdfKey(client))){
+    throw new Error('Gere um PDF separado para cada cliente.');
+  }
   const clock=issued.toLocaleTimeString('pt-BR',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit',hour12:false});
   const emission=reportDate(day)+' às '+clock+' (Brasília)';
   const ink='0.086 0.086 0.086', muted='0.33 0.33 0.34', white='1 1 1';
@@ -89,8 +97,8 @@ export function buildSellerPdf(input:SellerTitle[], issued=new Date(), order:Due
     if(logo) commands.push('q 123 0 0 90 9 744 cm /Logo Do Q');
     else text('KING FOODS',26,46,12,true,white);
     rect(127,26,0.6,54,'0.32 0.31 0.3');
-    label('FINANCEIRO   /   KING FOODS',146,28,gold);
-    text('Relatório de cobrança',145,43,25,true,white);
+    label('DATA DE EMISSÃO',148,33,gold);
+    text(emission,148,49,14,true,white);
     // Layered vector flames, clipped to the right of the masthead.
     commands.push('q 1 0 0 1 440 736 cm 0 0 155 106 re W n',
       '0.43 0.055 0.035 rg 0 0 m 37 9 52 19 66 46 c 69 34 65 22 60 19 c 94 31 114 58 107 84 c 136 70 149 53 146 40 c 167 62 174 87 173 115 c 172 0 l f',
@@ -103,100 +111,63 @@ export function buildSellerPdf(input:SellerTitle[], issued=new Date(), order:Due
     rect(435,106,100,2,'1 0.32 0.035');
     rect(535,106,60,2,gold);
   }
-  function startPage(seller:string,count:number,total:string,maxDays:number,continued:boolean){
+  const total=reportMoney(rows.reduce((sum,row)=>sum+row.amount,0));
+  const names=wrap(client.clientLabel,306,16);
+  if(names.length>12) throw new Error('O nome do cliente é muito extenso. Confira o cadastro.');
+  function startPage(){
     commands=[];
     pages.push(commands);
     masthead();
-    label(continued?'VENDEDOR  /  CONTINUAÇÃO':'VENDEDOR',32,128);
-    label('EMISSÃO',421,128);
-    const names=wrap(seller,365,15);
-    if(names.length>15) throw new Error('O nome do vendedor é muito extenso. Confira o cadastro.');
-    names.forEach((name,i)=>text(name,32,140+i*17,15,true));
-    text(emission,421,143,10);
-    y=171+(names.length-1)*17;
-    rect(32,y,531,0.6,line);
-    label('TOTAL VENCIDO',32,y+14);
-    label('TÍTULOS VENCIDOS',263,y+14);
-    label('MAIOR ATRASO',421,y+14);
-    rect(239,y+15,0.6,38,line);
-    rect(398,y+15,0.6,38,line);
-    text(total,31,y+25,Math.min(23,196/moneyWidth(total,1)),true,red);
-    text(String(count),263,y+26,21,true);
-    text(daysLabel(maxDays),421,y+26,21,true);
-    y+=70;
-    rect(32,y,531,27,ink);
-    ['CLIENTE','TÍTULO','VENCIMENTO','ATRASO','VALOR'].forEach((item,i)=>{
-      label(item,[42,231,311,398,520][i],y+9,white);
+    label('CLIENTE',32,134);
+    names.forEach((name,i)=>text(name,32,148+i*19,16,true));
+    label('TOTAL EM ABERTO',365,134);
+    text(total,365,146,Math.min(20,198/moneyWidth(total,1)),true,red);
+    y=194+(names.length-1)*19;
+    rect(32,y,531,28,ink);
+    ['TÍTULO','VENCIMENTO','ATRASO','VALOR'].forEach((item,i)=>{
+      label(item,[44,200,332,518][i],y+10,white);
     });
-    y+=27;
+    y+=28;
   }
-  function messages(top:number){
-    rect(32,top,531,124,'0.976 0.968 0.956');
-    rect(32,top,2.5,124,red);
-    text('Mensagens para o cliente',48,top+12,13,true);
-    label('PRIMEIRO CONTATO',48,top+38,red);
-    label('PAGAMENTO INFORMADO',310,top+38,red);
-    rect(293,top+39,0.6,69,line);
-    const notes=[
-      ['Olá! Tudo bem? Aqui é da King Foods. Nosso','sistema indica um pagamento em aberto.','Você poderia me informar a previsão de','pagamento, por favor?'],
-      ['Agradeço pelo retorno! Poderia me enviar o','comprovante, por favor? Vou encaminhá-lo','ao financeiro para que a equipe confira o','pagamento e confirme a baixa.'],
-    ];
-    notes.forEach((lines,i)=>lines.forEach((s,n)=>text(s,i?310:48,top+55+n*13,10.2)));
+  function customerNote(top:number){
+    rect(32,top,531,90,'0.976 0.968 0.956');
+    rect(32,top,2.5,90,red);
+    text('Olá! Tudo bem?',48,top+13,12,true);
+    text('Poderia nos informar a previsão de pagamento, por favor?',48,top+34,11);
+    text('Se já realizou o pagamento, pedimos que nos envie o comprovante para conferência.',48,top+50,11);
+    text('Agradecemos a sua atenção.',48,top+66,11);
   }
 
-  for(const [seller,titles] of groups){
-    const total=reportMoney(titles.reduce((sum,row)=>sum+row.amount,0));
-    const maxDays=titles.reduce((max,row)=>Math.max(max,row.days),0);
-    const begin=(continued:boolean)=>startPage(seller,titles.length,total,maxDays,continued);
-    begin(false);
-    let first=true;
-    const isLast=groups.length>1 && seller===groups[groups.length-1][0];
-    // Reserve space for the contact scripts only once per seller.
-    // The combined total belongs with the last title, never on a blank page.
-    for(const row of titles){
-      const client=wrap(row.clientLabel,181,10);
-      const code=row.customer_code?wrap('Cód. '+row.customer_code,181,8.5):[];
-      const doc=wrap(row.document||row.title,73,9.5);
-      const height=Math.max(39,16+12*Math.max(client.length+code.length,doc.length));
-      const reserve=isLast && row===titles[titles.length-1]?42:0;
-      if(y+height+reserve>(first?650:785)){
-        if(first) messages(Math.min(y+28,662));
-        first=false;
-        begin(true);
-      }
-      if(y+height+reserve>785) throw new Error('O título contém texto muito extenso para uma página. Confira o cadastro do cliente e do documento.');
-      const middle=y+height/2;
-      const top=middle-6*(client.length+code.length);
-      client.forEach((s,n)=>text(s,42,top+n*12,10,true));
-      code.forEach((s,n)=>text(s,42,top+(n+client.length)*12+1,8.5,false,muted));
-      doc.forEach((s,n)=>text(s,231,middle-6*doc.length+n*12,9.5));
-      text(reportDate(row.due),311,middle-6,10);
-      if(row.level===3) rect(390,middle-10,66,20,'1 0.927 0.9');
-      text(daysLabel(row.days),398,middle-6,10,true,ages[row.level]);
-      amount(row.amount,553,middle-6,90,10.5);
-      y+=height;
-      rect(32,y-0.5,531,0.5,line);
-    }
-    if(isLast){
-      rect(32,y+6,531,32,ink);
-      text('Total geral   /   '+groups.length+' vendedores   /   '+rows.length+' títulos',42,y+16,10,true,white);
-      amount(rows.reduce((sum,r)=>sum+r.amount,0),553,y+14,205,12,white);
-      y+=42;
-    }
-    if(first) messages(Math.min(y+28,662));
+  startPage();
+  for(const [index,row] of rows.entries()){
+    const doc=wrap(row.document||row.title,145,11);
+    const height=Math.max(42,18+14*doc.length);
+    const reserve=index===rows.length-1?115:0;
+    if(y+height+reserve>784 && y>222+(names.length-1)*19) startPage();
+    if(y+height+reserve>784) throw new Error('O título contém texto muito extenso para uma página. Confira o documento.');
+    const middle=y+height/2;
+    doc.forEach((s,n)=>text(s,44,middle-7*doc.length+n*14,11,true));
+    text(reportDate(row.due),200,middle-7,11);
+    text(daysLabel(row.days),332,middle-7,11,true,ages[row.level]);
+    amount(row.amount,551,middle-7,120,11.5);
+    y+=height;
+    rect(32,y-0.5,531,0.5,line);
   }
+  customerNote(y+24);
+  // Short statements fit on a phone without the blank bottom of an A4 page.
+  const pageHeight=pages.length===1?Math.min(842,y+189):842;
   pages.forEach((p,index)=>{
     commands=p;
-    rect(32,799,531,0.6,line);
-    text('KING FOODS',32,810,8,true,red,0.5);
-    text('Uso interno   /   '+(order==='oldest'?'Vencimentos mais antigos primeiro':'Vencimentos mais recentes primeiro'),100,810,8.5,false,muted);
-    text('Página '+(index+1)+' de '+pages.length,495,810,8.5,true,muted);
+    rect(32,pageHeight-48,531,0.6,line);
+    text('KING FOODS',32,pageHeight-35,8,true,red,0.5);
+    text('Financeiro',100,pageHeight-35,8.5,false,muted);
+    text('Página '+(index+1)+' de '+pages.length,495,pageHeight-35,8.5,true,muted);
   });
  const objects:string[]=['<< /Type /Catalog /Pages 2 0 R >>','', '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>'];
  // The JPEG is a binary string. Every character in the PDF maps to one byte.
  if(logo) objects.push(`<< /Type /XObject /Subtype /Image /Width 328 /Height 240 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${logo.length} >>\nstream\n${logo}\nendstream`);
  const kids:number[]=[];
- for(const p of pages){const stream=p.join('\n'),pageId=objects.length+1; kids.push(pageId);objects.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << ${logo?'/XObject << /Logo 5 0 R >>':''} /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${pageId+1} 0 R >>`,`<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`);}
+ for(const p of pages){const stream=p.join('\n'),pageId=objects.length+1; kids.push(pageId);objects.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 ${842-pageHeight} 595 842] /Resources << ${logo?'/XObject << /Logo 5 0 R >>':''} /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${pageId+1} 0 R >>`,`<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`);}
  objects[1]=`<< /Type /Pages /Kids [${kids.map(id=>id+' 0 R').join(' ')}] /Count ${kids.length} >>`;
  let pdf='%PDF-1.4\n',offsets=[0];objects.forEach((obj,i)=>{offsets.push(pdf.length);pdf+=`${i+1} 0 obj\n${obj}\nendobj\n`;});const start=pdf.length;
  pdf+=`xref\n0 ${objects.length+1}\n0000000000 65535 f \n`+offsets.slice(1).map(offset=>String(offset).padStart(10,'0')+' 00000 n \n').join('')+`trailer\n<< /Size ${objects.length+1} /Root 1 0 R >>\nstartxref\n${start}\n%%EOF`;
