@@ -1,6 +1,7 @@
 import {requireUser} from '@/lib/auth';
 import {db,failure,sameOrigin} from '@/lib/server';
-import {today,type Customer} from '@/lib/board';
+import {today} from '@/lib/board';
+import type {Customer} from '@/lib/board';
 import type {AnalysisRecord} from '@/lib/analysis';
 import {calculate,initialInput,MODEL,marker,unpack,displayNotes,type Input,type Context} from '@/lib/credit-policy';
 async function hash(value:string){return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value))),b=>b.toString(16).padStart(2,'0')).join('');}

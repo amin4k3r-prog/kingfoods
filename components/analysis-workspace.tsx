@@ -22,16 +22,16 @@ export function AnalysisWorkspace({onChanged}:Props){
  const [page,setPage]=useState(1),[pages,setPages]=useState(1),[total,setTotal]=useState(0),[overdue,setOverdue]=useState(0);
  const requestVersion=useRef(0);
  const invalidate=useCallback(()=>{requestVersion.current++;},[]);
+ const [detailSnapshot,setDetailSnapshot]=useState<Item|null>(null);
+ const [query,setQuery]=useState(''),[filter,setFilter]=useState('all'),[selected,setSelected]=useState<string[]>([]),[detailId,setDetailId]=useState<string|null>(null),[bulkOpen,setBulkOpen]=useState(false);
+ const [history,setHistory]=useState<Event[]>([]),[analyses,setAnalyses]=useState<AnalysisRecord[]>([]),[historyError,setHistoryError]=useState('');
+ const [responsible,setResponsible]=useState(''),[busy,setBusy]=useState(false),[actionError,setActionError]=useState('');
  function changePage(next:number){
    setLoaded(false);
    setSelected([]);
    setPage(next);
  }
- const [detailSnapshot,setDetailSnapshot]=useState<Item|null>(null);
- const [query,setQuery]=useState(''),[filter,setFilter]=useState('all'),[selected,setSelected]=useState<string[]>([]),[detailId,setDetailId]=useState<string|null>(null),[bulkOpen,setBulkOpen]=useState(false);
- const [history,setHistory]=useState<Event[]>([]),[analyses,setAnalyses]=useState<AnalysisRecord[]>([]),[historyError,setHistoryError]=useState('');
- const [responsible,setResponsible]=useState(''),[busy,setBusy]=useState(false),[actionError,setActionError]=useState('');
- const refresh=useCallback(async()=>{const version=++requestVersion.current;try{const response=await fetch('/api/analyses?'+new URLSearchParams({q:query,state:filter,page:String(page)}),{cache:'no-store'});const result=await readApiResponse<{customers:Item[];page:number;pages:number;total:number;overdue:number}>(response);if(version!==requestVersion.current)return;setItems(result.customers);if(result.page!==page)setSelected([]);setPage(result.page);setPages(result.pages);setTotal(result.total);setOverdue(result.overdue);setLoadError('');setLoaded(true);}catch(e){if(version!==requestVersion.current)return;setLoadError((e as Error).message);setLoaded(true);}},[query,filter,page]);
+ const refresh=useCallback(async()=>{const version=++requestVersion.current;try{const response=await fetch('/api/analyses?'+new URLSearchParams({q:query,state:filter,page:String(page)}),{cache:'no-store'});const result=await readApiResponse<{customers:Item[];page:number;pages:number;total:number;overdue:number}>(response);if(version!==requestVersion.current)return;setItems(result.customers);if(result.page!==page)setSelected([]);setPage(result.page);setPages(result.pages);setTotal(result.total);setOverdue(result.overdue);setLoadError('');setLoaded(true);}catch(e){if(version!==requestVersion.current)return;setLoadError((e as Error).message);setLoaded(true);}},[query,filter,page,setSelected]);
  useEffect(()=>{const timer=setTimeout(()=>void refresh(),300);const interval=setInterval(()=>{if(document.visibilityState==='visible')void refresh();},120000);return()=>{invalidate();clearTimeout(timer);clearInterval(interval);};},[refresh,invalidate]);
  const loadHistory=useCallback(async(id:string)=>{try{const response=await fetch(`/api/analyses?customer_id=${encodeURIComponent(id)}`,{cache:'no-store'});const result=await response.json() as {events?:Event[];analyses?:AnalysisRecord[];error?:string};if(!response.ok)throw new Error(result.error??'Histórico indisponível.');setHistory(result.events??[]);setAnalyses(result.analyses??[]);setHistoryError('');}catch(e){setHistoryError((e as Error).message);}},[]);
  const customer=items.find(item=>item.id===detailId)??(detailSnapshot?.id===detailId?detailSnapshot:null);
