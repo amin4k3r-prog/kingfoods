@@ -20,7 +20,7 @@ export function groupSellerTitles(rows:ReportTitle[]){
 }
 
 // Small client-side vector PDF writer: no server rendering or external service.
-// Standard embedded PDF font encoding supports Portuguese and selectable text.
+// Standard PDF font encoding supports Portuguese and selectable text.
 const winAnsi:Record<string,number>={'–':150,'—':151,'‘':145,'’':146,'“':147,'”':148,'€':128,'•':149};
 function pdfText(value:string){return '('+Array.from(value.normalize('NFC').replace(/[\r\n\t]/g,' ')).map(char=>{const code=winAnsi[char]??char.charCodeAt(0);return code>255?'?':code<32?' ':`\\${code.toString(8).padStart(3,'0')}`;}).join('')+')';}
 function textWidth(value:string,size:number){return Array.from(value).reduce((sum,c)=>sum+(/[MWmw@%]/.test(c)?1:/[ilI.,:;!'| ]/.test(c)?.3:/[A-ZÀ-Ý]/.test(c)?.78:.62)*size,0);}
@@ -31,42 +31,145 @@ function wrap(value:string,width:number,size:number){
   for(const char of (line?' ':'')+word){if(textWidth(line+char,size)>width&&line){lines.push(line);line='';}line+=char;}
  }if(line)lines.push(line);return lines.length?lines:[''];
 }
-export function buildSellerPdf(rows:ReportTitle[],issued=new Date(),order:DueOrder='oldest'):Uint8Array{
- rows=prepareSellerTitles(rows,reportDay(issued),order);
- if(!rows.length)throw new Error('Selecione ao menos um título.');
- const groups=groupSellerTitles(rows),pages:string[][]=[];let commands:string[]=[],y=0;
- const emission=new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',dateStyle:'short',timeStyle:'short',hour12:false}).format(issued);
- const ink='0.12 0.14 0.18',purple='0.24 0.16 0.39';
- const colors=[['0.90 0.96 0.92','0.08 0.34 0.18'],['1 0.96 0.78','0.42 0.29 0'],['1 0.90 0.78','0.58 0.23 0.02'],['1 0.86 0.86','0.62 0.06 0.08']];
- const rect=(x:number,top:number,w:number,h:number,color:string)=>commands.push(`${color} rg ${x} ${842-top-h} ${w} ${h} re f`);
- const text=(value:string,x:number,top:number,size=9,bold=false,color=ink)=>commands.push(`BT /${bold?'F2':'F1'} ${size} Tf ${color} rg 1 0 0 1 ${x} ${842-top-size} Tm ${pdfText(value)} Tj ET`);
- const page=()=>{commands=[];pages.push(commands);rect(32,30,531,4,purple);text('KING FOODS',32,46,18,true,purple);text('RELATÓRIO DE TÍTULOS VENCIDOS',32,71,12,true);text('Data de emissão: '+emission+' (Brasília)',32,93,9);text('Somente vencidos. Ordem: '+(order==='newest'?'vencimento mais recente primeiro':'vencimento mais antigo primeiro')+'.',32,109,8);y=137;};
- const columns=[32,112,292,364,444,511],widths=[80,180,72,80,67,52];
- const tableHeader=()=>{rect(32,y,531,28,purple);['Título','Cliente','Vencimento','Dias em Aberto','Valor','Status'].forEach((label,i)=>{wrap(label,widths[i]-10,8).forEach((line,n)=>text(line,columns[i]+5,y+5+n*9,8,true,'1 1 1'));});y+=28;};
- const sellerHeader=(seller:string,continuation=false)=>{const lines=wrap('VENDEDOR: '+seller+(continuation?' (continuação)':''),515,11);const h=lines.length*14+14;rect(32,y,531,h,'0.94 0.92 0.97');lines.forEach((line,i)=>text(line,40,y+7+i*14,11,true,purple));y+=h+6;tableHeader();};
- page();
- for(const [seller,titles] of groups){
-  if(y>625)page();sellerHeader(seller);
-  for(const row of titles){
-   const cells=[row.document||row.title,(row.customer_code?'#'+row.customer_code+' · ':'')+row.clientLabel,reportDate(row.due),daysLabel(row.days),reportMoney(row.amount),row.status];
-   const lines=cells.map((value,i)=>wrap(value,widths[i]-10,i===3?10:8));
-   const height=Math.max(32,...lines.map(cell=>cell.length*12+14));
-   if(y+height>750){page();sellerHeader(seller,true);}
-   rect(32,y,531,height,'0.98 0.98 0.99');rect(columns[3],y,widths[3],height,colors[row.level][0]);
-   if(row.level===3)rect(columns[3],y,3,height,colors[3][1]);
-   lines.forEach((cell,i)=>cell.forEach((line,n)=>text(line,columns[i]+5,y+7+n*12,i===3?10:8,i===3,i===3?colors[row.level][1]:ink)));
-   rect(32,y+height-0.5,531,0.5,'0.83 0.84 0.86');y+=height;
+// Flatten the dashboard logo on the same charcoal as the PDF header.
+// Keep exports usable (with a text wordmark) if the static image is unavailable.
+export async function loadSellerLogo():Promise<string | undefined> {
+  try {
+    const image = new Image();
+    image.src = '/king-foods-logo-transparent.png';
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = 328;
+    canvas.height = 240;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.fillStyle = '#161616';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+    const data = canvas.toDataURL('image/jpeg', 0.94);
+    if (data.startsWith('data:image/jpeg;base64,')) return atob(data.split(',')[1]);
+  } catch {
+    return;
   }
-  if(y+44>775){page();text('VENDEDOR: '+seller+' - totais',32,y,10,true);y+=24;}
-  text('Quantidade de títulos: '+titles.length,32,y+9,10,true);text('Valor total vencido: '+reportMoney(titles.reduce((sum,row)=>sum+row.amount,0)),285,y+9,10,true);y+=48;
- }
- if(y+94>780)page();rect(32,y,531,90,purple);text('TOTAL GERAL',44,y+12,12,true,'1 1 1');text('Total de vendedores: '+groups.length+'    |    Total de títulos: '+rows.length,44,y+37,10,true,'1 1 1');text('Valor total vencido: '+reportMoney(rows.reduce((sum,row)=>sum+row.amount,0)),44,y+59,13,true,'1 1 1');
- pages.forEach((p,index)=>{commands=p;rect(32,801,531,0.5,'0.8 0.8 0.84');text('KING FOODS · Relatório de cobrança · Valores em reais',32,810,8);text(`Página ${index+1} de ${pages.length}`,476,810,8);});
+}
+
+// Widths in thousandths of an em for Helvetica and Helvetica Bold.
+// Use the actual advance of the currency string to align cents at the right edge.
+function moneyWidth(value:string, size:number) {
+  return Array.from(value).reduce((n,c)=>n+(c==='R'?722:/[\s.,]/.test(c)?278:556),0)*size/1000;
+}
+
+// Never combine unrelated titles on the basis of a display name alone.
+export function customerPdfKey(row:SellerTitle){
+  return row.customer_id?.trim() ? 'customer:'+row.customer_id : 'title:'+row.id;
+}
+
+export function buildSellerPdf(input:SellerTitle[], issued=new Date(), order:DueOrder='oldest', logo?:string):Uint8Array {
+  const day=reportDay(issued);
+  const rows=prepareSellerTitles(input,day,order);
+  if(!rows.length) throw new Error('Selecione ao menos um título.');
+  const client=rows[0];
+  if(rows.some(row=>customerPdfKey(row)!==customerPdfKey(client))){
+    throw new Error('Gere um PDF separado para cada cliente.');
+  }
+  const clock=issued.toLocaleTimeString('pt-BR',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit',hour12:false});
+  const emission=reportDate(day)+' às '+clock+' (Brasília)';
+  const ink='0.086 0.086 0.086', muted='0.33 0.33 0.34', white='1 1 1';
+  const line='0.87 0.86 0.85', red='0.79 0.075 0.04', gold='1 0.72 0.24';
+  const ages=['0.25 0.32 0.29','0.55 0.32 0.04','0.78 0.22 0.025',red];
+  const pages:string[][]=[];
+  let commands:string[]=[], y=0;
+  const rect=(x:number,top:number,w:number,h:number,color:string)=>{
+    commands.push(color+' rg '+x+' '+(842-top-h)+' '+w+' '+h+' re f');
+  };
+  const text=(value:string,x:number,top:number,size=10,bold=false,color=ink,spacing=0)=>{
+    commands.push('BT /'+(bold?'F2':'F1')+' '+size+' Tf '+spacing+' Tc '+color+' rg 1 0 0 1 '+x+' '+(842-top-size)+' Tm '+pdfText(value)+' Tj ET');
+  };
+  const label=(value:string,x:number,top:number,color=muted)=>text(value,x,top,8,true,color,0.85);
+  const amount=(cents:number,right:number,top:number,width:number,size:number,color=ink)=>{
+    const value=reportMoney(cents);
+    const fontSize=Math.min(size,width/moneyWidth(value,1));
+    text(value,right-moneyWidth(value,fontSize),top+(size-fontSize)/2,fontSize,true,color);
+  };
+  function masthead(){
+    rect(0,0,595,106,ink);
+    if(logo) commands.push('q 123 0 0 90 9 744 cm /Logo Do Q');
+    else text('KING FOODS',26,46,12,true,white);
+    rect(127,26,0.6,54,'0.32 0.31 0.3');
+    label('DATA DE EMISSÃO',148,33,gold);
+    text(emission,148,49,14,true,white);
+    // Layered vector flames, clipped to the right of the masthead.
+    commands.push('q 1 0 0 1 440 736 cm 0 0 155 106 re W n',
+      '0.43 0.055 0.035 rg 0 0 m 37 9 52 19 66 46 c 69 34 65 22 60 19 c 94 31 114 58 107 84 c 136 70 149 53 146 40 c 167 62 174 87 173 115 c 172 0 l f',
+      '0.83 0.08 0.02 rg 22 0 m 58 8 80 24 90 56 c 94 44 91 33 86 25 c 122 44 141 76 129 103 c 149 87 157 65 158 56 c 168 38 165 20 160 0 c f',
+      '1 0.32 0.035 rg 55 0 m 88 7 101 20 105 35 c 115 25 107 11 107 11 c 135 22 147 50 144 72 c 165 54 170 20 160 0 c f',
+      gold+' rg 98 0 m 123 4 132 15 134 23 c 137 18 137 12 136 8 c 151 13 155 24 159 39 c 161 25 l 159 0 l f',
+      '1 0.37 0.08 rg 48 37 m 51 44 56 48 55 56 c 48 51 46 44 48 37 c f',
+      gold+' rg 83 66 m 89 74 89 80 87 84 c 82 77 81 72 83 66 c f 33 24 m 39 27 40 31 41 34 c 36 32 33 29 33 24 c f Q');
+    rect(0,106,595,2,red);
+    rect(435,106,100,2,'1 0.32 0.035');
+    rect(535,106,60,2,gold);
+  }
+  const total=reportMoney(rows.reduce((sum,row)=>sum+row.amount,0));
+  const names=wrap(client.clientLabel,306,16);
+  if(names.length>12) throw new Error('O nome do cliente é muito extenso. Confira o cadastro.');
+  function startPage(){
+    commands=[];
+    pages.push(commands);
+    masthead();
+    label('CLIENTE',32,134);
+    names.forEach((name,i)=>text(name,32,148+i*19,16,true));
+    label('TOTAL EM ABERTO',365,134);
+    text(total,365,146,Math.min(20,198/moneyWidth(total,1)),true,red);
+    y=194+(names.length-1)*19;
+    rect(32,y,531,28,ink);
+    ['TÍTULO','VENCIMENTO','ATRASO','VALOR'].forEach((item,i)=>{
+      label(item,[44,200,332,518][i],y+10,white);
+    });
+    y+=28;
+  }
+  function customerNote(top:number){
+    rect(32,top,531,90,'0.976 0.968 0.956');
+    rect(32,top,2.5,90,red);
+    text('Olá! Tudo bem?',48,top+13,12,true);
+    text('Poderia nos informar a previsão de pagamento, por favor?',48,top+34,11);
+    text('Se já realizou o pagamento, pedimos que nos envie o comprovante para conferência.',48,top+50,11);
+    text('Agradecemos a sua atenção.',48,top+66,11);
+  }
+
+  startPage();
+  for(const [index,row] of rows.entries()){
+    const doc=wrap(row.document||row.title,145,11);
+    const height=Math.max(42,18+14*doc.length);
+    const reserve=index===rows.length-1?115:0;
+    if(y+height+reserve>784 && y>222+(names.length-1)*19) startPage();
+    if(y+height+reserve>784) throw new Error('O título contém texto muito extenso para uma página. Confira o documento.');
+    const middle=y+height/2;
+    doc.forEach((s,n)=>text(s,44,middle-7*doc.length+n*14,11,true));
+    text(reportDate(row.due),200,middle-7,11);
+    text(daysLabel(row.days),332,middle-7,11,true,ages[row.level]);
+    amount(row.amount,551,middle-7,120,11.5);
+    y+=height;
+    rect(32,y-0.5,531,0.5,line);
+  }
+  customerNote(y+24);
+  // Short statements fit on a phone without the blank bottom of an A4 page.
+  const pageHeight=pages.length===1?Math.min(842,y+189):842;
+  pages.forEach((p,index)=>{
+    commands=p;
+    rect(32,pageHeight-48,531,0.6,line);
+    text('KING FOODS',32,pageHeight-35,8,true,red,0.5);
+    text('Financeiro',100,pageHeight-35,8.5,false,muted);
+    text('Página '+(index+1)+' de '+pages.length,495,pageHeight-35,8.5,true,muted);
+  });
  const objects:string[]=['<< /Type /Catalog /Pages 2 0 R >>','', '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>'];
+ // The JPEG is a binary string. Every character in the PDF maps to one byte.
+ if(logo) objects.push(`<< /Type /XObject /Subtype /Image /Width 328 /Height 240 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${logo.length} >>\nstream\n${logo}\nendstream`);
  const kids:number[]=[];
- for(const p of pages){const stream=p.join('\n'),pageId=objects.length+1; kids.push(pageId);objects.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${pageId+1} 0 R >>`,`<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`);}
+ for(const p of pages){const stream=p.join('\n'),pageId=objects.length+1; kids.push(pageId);objects.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 ${842-pageHeight} 595 842] /Resources << ${logo?'/XObject << /Logo 5 0 R >>':''} /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${pageId+1} 0 R >>`,`<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`);}
  objects[1]=`<< /Type /Pages /Kids [${kids.map(id=>id+' 0 R').join(' ')}] /Count ${kids.length} >>`;
- let pdf='%PDF-1.4\n',offsets=[0];objects.forEach((obj,i)=>{offsets.push(pdf.length);pdf+=`${i+1} 0 obj\n${obj}\nendobj\n`;});const start=pdf.length;
+ let pdf='%PDF-1.4\n';const offsets=[0];objects.forEach((obj,i)=>{offsets.push(pdf.length);pdf+=`${i+1} 0 obj\n${obj}\nendobj\n`;});const start=pdf.length;
  pdf+=`xref\n0 ${objects.length+1}\n0000000000 65535 f \n`+offsets.slice(1).map(offset=>String(offset).padStart(10,'0')+' 00000 n \n').join('')+`trailer\n<< /Size ${objects.length+1} /Root 1 0 R >>\nstartxref\n${start}\n%%EOF`;
  return Uint8Array.from(pdf,char=>char.charCodeAt(0));
 }
