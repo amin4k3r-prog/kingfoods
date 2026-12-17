@@ -21,7 +21,9 @@ export function SellerReportDialog(){
   setRows(data.rows);setDay(currentDay);
   if(exportRows.length!==selected.size){setSelected(new Set(exportRows.map(row=>row.id)));throw new Error('Alguns títulos deixaram de estar vencidos e em aberto e foram retirados da seleção. Confira os totais e clique novamente em Gerar PDF.');}
   if(!exportRows.length)throw new Error('Selecione ao menos um título.');
-  const {buildSellerPdf}=await import('@/lib/seller-report');const bytes=buildSellerPdf(exportRows,new Date(),dueOrder);
+  const {buildSellerPdf,loadSellerLogo}=await import('@/lib/seller-report');
+  const logo=await loadSellerLogo();
+  const bytes=buildSellerPdf(exportRows,new Date(),dueOrder,logo);
   const url=URL.createObjectURL(new Blob([bytes as BlobPart],{type:'application/pdf'}));const anchor=document.createElement('a');anchor.href=url;anchor.download=`KING-FOODS-titulos-por-vendedor-${currentDay}.pdf`;document.body.appendChild(anchor);anchor.click();anchor.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
  }catch(e){setError((e as Error).message||'Não foi possível gerar o PDF.');}finally{setGenerating(false);}}
  return <><button type="button" className="secondary-button" onClick={()=>setOpen(true)}><FileDown size={17}/> Exportar PDF por Vendedor</button>
