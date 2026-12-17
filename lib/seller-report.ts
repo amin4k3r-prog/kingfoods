@@ -1,18 +1,21 @@
 export type SellerTitle={id:string;document:string|null;title:string;customer_id:string|null;customer:string|null;due:string;amount:number;seller:string|null;customer_code:string|null;customer_name:string|null;customer_seller:string|null};
-export type DueOrder='oldest'|'newest';
 export type ReportTitle=SellerTitle&{sellerLabel:string;clientLabel:string;days:number;status:string;level:number};
 export const reportMoney=(cents:number)=>new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(cents/100);
 export const reportDate=(date:string)=>date.split('-').reverse().join('/');
 export const reportDay=(now=new Date())=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).format(now);
 export const daysLabel=(days:number)=>`${days} ${days===1?'dia':'dias'}`;
 const sellerName=(value:string|null)=>value?.trim()&& !['não informado','nao informado'].includes(value.trim().toLocaleLowerCase('pt-BR'))?value.trim():'';
-export function prepareSellerTitles(rows:SellerTitle[],day=reportDay(),order:DueOrder='oldest'):ReportTitle[]{
+export function prepareSellerTitles(rows:SellerTitle[],day=reportDay()):ReportTitle[]{
  return [...new Map(rows.map(row=>[row.id,row])).values()].map(row=>{
   const days=Math.max(0,Math.floor((Date.parse(day+'T12:00:00Z')-Date.parse(row.due+'T12:00:00Z'))/86400000));
   if(!Number.isFinite(days)||!Number.isSafeInteger(row.amount)||row.amount<0)throw new Error('Há um título com data ou valor inválido. Confira o cadastro antes de exportar.');
   return {...row,sellerLabel:sellerName(row.seller)||sellerName(row.customer_seller)||'Sem vendedor informado',clientLabel:row.customer_name||row.customer||'Cliente não informado',days,status:row.due<day?'Vencido':row.due===day?'Vence hoje':'A vencer',level:days>=30?3:days>=15?2:days>=5?1:0};
- }).filter(row=>row.days>0).sort((a,b)=>(order==='newest'?b.due.localeCompare(a.due):a.due.localeCompare(b.due))||(a.document??a.title).localeCompare(b.document??b.title,'pt-BR')||a.id.localeCompare(b.id));
+ }).filter(row=>row.days>0).sort((a,b)=>b.due.localeCompare(a.due)||(a.document??a.title).localeCompare(b.document??b.title,'pt-BR')||a.id.localeCompare(b.id));
 }
+export function filterSellerTitles(rows:ReportTitle[], seller:string){
+  return seller==='' ? rows : rows.filter(row=>row.sellerLabel===seller);
+}
+
 export function groupSellerTitles(rows:ReportTitle[]){
  const groups=new Map<string,ReportTitle[]>();
  for(const row of rows){const list=groups.get(row.sellerLabel)??[];list.push(row);groups.set(row.sellerLabel,list);}
@@ -65,9 +68,9 @@ export function customerPdfKey(row:SellerTitle){
   return row.customer_id?.trim() ? 'customer:'+row.customer_id : 'title:'+row.id;
 }
 
-export function buildSellerPdf(input:SellerTitle[], issued=new Date(), order:DueOrder='oldest', logo?:string):Uint8Array {
+export function buildSellerPdf(input:SellerTitle[], issued=new Date(), logo?:string):Uint8Array {
   const day=reportDay(issued);
-  const rows=prepareSellerTitles(input,day,order);
+  const rows=prepareSellerTitles(input,day);
   if(!rows.length) throw new Error('Selecione ao menos um título.');
   const client=rows[0];
   if(rows.some(row=>customerPdfKey(row)!==customerPdfKey(client))){
@@ -172,4 +175,60 @@ export function buildSellerPdf(input:SellerTitle[], issued=new Date(), order:Due
  let pdf='%PDF-1.4\n';const offsets=[0];objects.forEach((obj,i)=>{offsets.push(pdf.length);pdf+=`${i+1} 0 obj\n${obj}\nendobj\n`;});const start=pdf.length;
  pdf+=`xref\n0 ${objects.length+1}\n0000000000 65535 f \n`+offsets.slice(1).map(offset=>String(offset).padStart(10,'0')+' 00000 n \n').join('')+`trailer\n<< /Size ${objects.length+1} /Root 1 0 R >>\nstartxref\n${start}\n%%EOF`;
  return Uint8Array.from(pdf,char=>char.charCodeAt(0));
+}
+
+// Use the same customer key for selection and generation, including unlinked titles.
+export const ALL_RECIPIENTS='all';
+
+export function groupCustomerTitles(rows:ReportTitle[]){
+  const groups=new Map<string,ReportTitle[]>();
+  for(const row of rows){
+    const key=customerPdfKey(row);
+    const group=groups.get(key);
+    if(group) group.push(row);
+    else groups.set(key,[row]);
+  }
+  return groups;
+}
+
+export function selectedRecipients(rows:ReportTitle[],recipient:string){
+  const groups=groupCustomerTitles(rows);
+  if(groups.size===1 || recipient===ALL_RECIPIENTS) return rows;
+  return groups.get(recipient)??[];
+}
+
+export function verifyCustomerSelection(expected:ReportTitle[],fresh:ReportTitle[]){
+  const keys=new Map(expected.map(row=>[row.id,customerPdfKey(row)]));
+  if(fresh.length!==keys.size || fresh.some(row=>keys.get(row.id)!==customerPdfKey(row))){
+    throw new Error('O cadastro dos títulos mudou. Confira os clientes antes de exportar.');
+  }
+}
+
+function safeFilePart(value:string){
+  return value.normalize('NFC').replace(/[^a-zA-Z0-9À-ÿ]+/g,'-').slice(0,70).replace(/^-+|-+$/g,'');
+}
+
+export async function buildSellerDownload(rows:ReportTitle[],issued=new Date(),logo?:string){
+  const day=reportDay(issued);
+  const groups=groupCustomerTitles(rows);
+  if(!groups.size) throw new Error('Selecione ao menos um título.');
+  if(groups.size===1){
+    const name=safeFilePart(rows[0].clientLabel)||'Cliente';
+    return {name:'King-Foods-'+name+'-'+day+'.pdf',type:'application/pdf',bytes:buildSellerPdf(rows,issued,logo)};
+  }
+
+  const {zipSync}=await import('fflate');
+  const files:Record<string,Uint8Array>={};
+  let index=0;
+  for(const titles of groups.values()){
+    const first=titles[0];
+    const name=safeFilePart(first.clientLabel)||'Cliente';
+    const ref=safeFilePart(first.customer_code||first.document||first.title);
+    const number=String(++index).padStart(3,'0');
+    // A sequence number keeps same-name customers from overwriting each other.
+    const filename=[number,'King-Foods',name,ref,day].filter(Boolean).join('-')+'.pdf';
+    files[filename]=buildSellerPdf(titles,issued,logo);
+    if(index%20===0) await new Promise(resolve=>setTimeout(resolve,0));
+  }
+  return {name:'King-Foods-Cobrancas-'+day+'.zip',type:'application/zip',bytes:zipSync(files,{level:1})};
 }

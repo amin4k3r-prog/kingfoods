@@ -1,11 +1,17 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';
-import {prepareSellerTitles,buildSellerPdf,reportDay,groupSellerTitles} from '../lib/seller-report.ts';
+import {unzipSync} from 'fflate';
+import {ALL_RECIPIENTS,buildSellerDownload,filterSellerTitles,selectedRecipients,verifyCustomerSelection,prepareSellerTitles,buildSellerPdf,reportDay,groupSellerTitles} from '../lib/seller-report.ts';
 const row=(id,due,seller='Vendedor Teste')=>({id,document:id,title:id,customer_id:'c',customer:'Cliente Teste',due,amount:10000,seller,customer_code:'123',customer_name:'Cliente Teste',customer_seller:null});
 const rows=[row('HOJE','2026-10-02'),row('FUTURO','2026-10-03'),row('RECENTE','2026-10-01'),row('ANTIGO','2026-09-01')];
-test('only strictly overdue titles enter selection and totals',()=>{const r=prepareSellerTitles(rows,'2026-10-02');assert.deepEqual(r.map(x=>x.id),['ANTIGO','RECENTE']);assert.equal(r.reduce((n,x)=>n+x.amount,0),20000);assert.ok(r.every(x=>x.days>0&&x.status==='Vencido'));});
-test('due ordering works both ways and retains seller groups',()=>{const r=prepareSellerTitles([...rows,row('OUTRO','2026-09-15','Outro')],'2026-10-02','newest');assert.deepEqual(groupSellerTitles(r).find(([name])=>name==='Vendedor Teste')[1].map(x=>x.id),['RECENTE','ANTIGO']);assert.deepEqual(rows.map(x=>x.id),['HOJE','FUTURO','RECENTE','ANTIGO']);});
-test('Brazil day boundary excludes titles due today even after UTC midnight',()=>{assert.equal(reportDay(new Date('2026-10-03T01:00:00Z')),'2026-10-02');assert.deepEqual(prepareSellerTitles(rows,reportDay(new Date('2026-10-03T01:00:00Z'))).map(x=>x.id),['ANTIGO','RECENTE']);});
-test('PDF defensively excludes not-yet-due rows and honors sort',()=>{const issued=new Date('2026-10-02T15:00:00Z');const raw=new TextDecoder().decode(buildSellerPdf(rows,issued,'newest'));const decoded=raw.replace(/\\([0-7]{3})/g,(_,v)=>String.fromCharCode(parseInt(v,8)));assert.ok(!decoded.includes('HOJE'));assert.ok(!decoded.includes('FUTURO'));assert.ok(decoded.indexOf('RECENTE')<decoded.indexOf('ANTIGO'));assert.match(decoded,/TOTAL EM ABERTO/);assert.throws(()=>buildSellerPdf(rows.slice(0,2),issued));});
+test('only strictly overdue titles enter selection and totals',()=>{const r=prepareSellerTitles(rows,'2026-10-02');assert.deepEqual(r.map(x=>x.id),['RECENTE','ANTIGO']);assert.equal(r.reduce((n,x)=>n+x.amount,0),20000);assert.ok(r.every(x=>x.days>0&&x.status==='Vencido'));});
+test('seller groups keep descending due dates without changing input',()=>{
+  const r=prepareSellerTitles([...rows].reverse().concat(row('OUTRO','2026-09-15','Outro')),'2026-10-02');
+  assert.deepEqual(r.map(x=>x.id),['RECENTE','OUTRO','ANTIGO']);
+  assert.deepEqual(groupSellerTitles(r).find(([name])=>name==='Vendedor Teste')[1].map(x=>x.id),['RECENTE','ANTIGO']);
+  assert.deepEqual(rows.map(x=>x.id),['HOJE','FUTURO','RECENTE','ANTIGO']);
+});
+test('Brazil day boundary excludes titles due today even after UTC midnight',()=>{assert.equal(reportDay(new Date('2026-10-03T01:00:00Z')),'2026-10-02');assert.deepEqual(prepareSellerTitles(rows,reportDay(new Date('2026-10-03T01:00:00Z'))).map(x=>x.id),['RECENTE','ANTIGO']);});
+test('PDF defensively excludes not-yet-due rows and honors sort',()=>{const issued=new Date('2026-10-02T15:00:00Z');const raw=new TextDecoder().decode(buildSellerPdf(rows,issued));const decoded=raw.replace(/\\([0-7]{3})/g,(_,v)=>String.fromCharCode(parseInt(v,8)));assert.ok(!decoded.includes('HOJE'));assert.ok(!decoded.includes('FUTURO'));assert.ok(decoded.indexOf('RECENTE')<decoded.indexOf('ANTIGO'));assert.match(decoded,/TOTAL EM ABERTO/);assert.throws(()=>buildSellerPdf(rows.slice(0,2),issued));});
 
 const readPdf=(titles)=>new TextDecoder().decode(buildSellerPdf(titles,new Date('2026-10-02T15:00:00Z')))
   .replace(/\\([0-7]{3})/g,(_,v)=>String.fromCharCode(parseInt(v,8)))
@@ -13,7 +19,7 @@ const readPdf=(titles)=>new TextDecoder().decode(buildSellerPdf(titles,new Date(
 
 test('the statement contains only the customer and no internal sales information',()=>{
   const pdf=readPdf([row('DOC1','2026-09-01','Ana'),row('DOC2','2026-10-01','João')]);
-  assert.match(pdf,/Cliente Teste.*R\$ 200,00.*DOC1.*31 dias.*DOC2.*1 dia/s);
+  assert.match(pdf,/Cliente Teste.*R\$ 200,00.*DOC2.*1 dia.*DOC1.*31 dias/s);
   assert.match(pdf,/previsão de pagamento.*comprovante/s);
   assert.doesNotMatch(pdf,/Ana|João|vendedor|relatório de cobrança|uso interno|primeiro contato|mensagens para o cliente/i);
 });
@@ -38,4 +44,58 @@ test('long portfolios repeat column labels and preserve each document exactly on
   assert.equal(pdf.match(/previsão de pagamento/g)?.length,1);
   for(const page of pages) assert.match(page,/R\$ 4.000,00.*VENCIMENTO.*COD/s);
   assert.deepEqual(pdf.match(/COD\d{3}/g),titles.map(t=>t.id));
+});
+
+const issued=new Date('2026-10-02T15:00:00Z');
+const selection=prepareSellerTitles([
+  row('DOC-OLD','2026-09-01','Bruno'),
+  {...row('DOC-MIDDLE','2026-09-15','Ana'),customer_id:'b',customer_code:'456'},
+  row('DOC-NEW','2026-10-01','Ana'),
+  row('FUTURO','2026-10-03','Ana'),
+],'2026-10-02');
+const decodePdf=bytes=>new TextDecoder().decode(bytes)
+  .replace(/\\([0-7]{3})/g,(_,v)=>String.fromCharCode(parseInt(v,8))).replace(/\u00a0/g,' ');
+
+test('TODOS merges sellers in descending due date order and permits filtering',()=>{
+  assert.deepEqual(filterSellerTitles(selection,'').map(r=>r.id),['DOC-NEW','DOC-MIDDLE','DOC-OLD']);
+  assert.deepEqual(filterSellerTitles(selection,'Ana').map(r=>r.id),['DOC-NEW','DOC-MIDDLE']);
+  assert.equal(selectedRecipients(selection,'').length,0);
+  assert.equal(selectedRecipients(selection,ALL_RECIPIENTS).length,3);
+});
+
+test('TODOS produces a ZIP with individual customer totals and newest first',async()=>{
+  const download=await buildSellerDownload(selectedRecipients(selection,ALL_RECIPIENTS),issued);
+  assert.equal(download.type,'application/zip');
+  const files=unzipSync(download.bytes);
+  assert.equal(Object.keys(files).length,2);
+  const [first,second]=Object.values(files).map(decodePdf);
+  assert.match(first,/R\$ 200,00.*DOC-NEW.*DOC-OLD/s);
+  assert.doesNotMatch(first,/DOC-MIDDLE|Bruno|Ana|FUTURO/);
+  assert.match(second,/R\$ 100,00.*DOC-MIDDLE/s);
+  assert.doesNotMatch(second,/DOC-NEW|DOC-OLD|FUTURO/);
+});
+
+test('one recipient always gets a newest-first PDF even when input is reversed',async()=>{
+  const single=selectedRecipients(selection,'customer:c');
+  const file=await buildSellerDownload([...single].reverse(),issued);
+  assert.equal(file.type,'application/pdf');
+  assert.match(decodePdf(file.bytes),/DOC-NEW.*DOC-OLD/s);
+  assert.doesNotMatch(decodePdf(file.bytes),/DOC-MIDDLE/);
+});
+
+test('unlinked titles with identical names stay separate and filenames are safe',async()=>{
+  const unlinked=selection.map(x=>({...x,customer_id:null,clientLabel:'../Cliente / Teste',customer_code:null}));
+  const files=unzipSync((await buildSellerDownload(unlinked,issued)).bytes);
+  assert.equal(Object.keys(files).length,3);
+  for(const [name,bytes] of Object.entries(files)){
+    assert.doesNotMatch(name,/[\\/]/);
+    assert.equal(decodePdf(bytes).match(/DOC-(NEW|OLD|MIDDLE)/g)?.length,1);
+  }
+});
+
+test('a changed customer or missing title stops the download',async()=>{
+  assert.doesNotThrow(()=>verifyCustomerSelection(selection,[...selection].reverse()));
+  assert.throws(()=>verifyCustomerSelection(selection,selection.slice(1)),/cadastro/);
+  assert.throws(()=>verifyCustomerSelection(selection,selection.map(r=>({...r,customer_id:'other'}))),/cadastro/);
+  await assert.rejects(buildSellerDownload([],issued),/Selecione/);
 });
