@@ -1,6 +1,6 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';
 import {unzipSync} from 'fflate';
-import {buildSellerDownload,filterSellerTitles,selectedSellerTitles,verifyCustomerSelection,prepareSellerTitles,buildSellerPdf,reportDay,reportIssueDate,groupSellerTitles} from '../lib/seller-report.ts';
+import {buildSellerDownload,filterSellerTitles,selectedSellerTitles,verifyCustomerSelection,verifyChargeTypes,prepareSellerTitles,buildSellerPdf,reportDay,reportIssueDate,groupSellerTitles} from '../lib/seller-report.ts';
 const row=(id,due,seller='Vendedor Teste')=>({id,document:id,title:id,customer_id:'c',customer:'Cliente Teste',due,amount:10000,seller,customer_code:'123',customer_name:'Cliente Teste',customer_seller:null});
 const rows=[row('HOJE','2026-10-02'),row('FUTURO','2026-10-03'),row('RECENTE','2026-10-01'),row('ANTIGO','2026-09-01')];
 test('only strictly overdue titles enter selection and totals',()=>{const r=prepareSellerTitles(rows,'2026-10-02');assert.deepEqual(r.map(x=>x.id),['RECENTE','ANTIGO']);assert.equal(r.reduce((n,x)=>n+x.amount,0),20000);assert.ok(r.every(x=>x.days>0&&x.status==='Vencido'));});
@@ -83,6 +83,53 @@ test('report search matches names without accents, customer codes and titles wit
     assert.deepEqual(filterSellerTitles(items,'Bruno',query),[]);
   }
   assert.deepEqual(filterSellerTitles(items,'','  '),items);
+});
+
+test('payment method search respects the seller filter and original ERP labels',()=>{
+  const items=selection.map((r,i)=>({...r,charge_type:['PIX','Débito em conta','DINHEIRO'][i]}));
+  assert.deepEqual(filterSellerTitles(items,'Ana',' pix '),[items[0]]);
+  assert.deepEqual(filterSellerTitles(items,'Ana','DEBITO EM CONTA'),[items[1]]);
+  assert.deepEqual(filterSellerTitles(items,'Ana','dinheiro'),[]);
+  assert.deepEqual(filterSellerTitles(items,'','dinheiro'),[items[2]]);
+  assert.deepEqual(filterSellerTitles(selection,'','nao informado'),selection);
+});
+
+test('both PDFs pair each document with its own payment method, including open and legacy titles',async()=>{
+  const items=prepareSellerTitles(['BOLETO',' PiX ','DEPOSITO EM CONTA','Débito em conta','DINHEIRO',null].map(
+    (charge_type,i)=>({...row('REF'+i,'2026-10-0'+(6-i)),charge_type})
+  ),'2026-10-02','open');
+  for(const format of ['customer','consolidated']){
+    const pdf=decodePdf((await buildSellerDownload(items,issued,undefined,format,'open')).bytes);
+    assert.match(pdf,/TÍTULO \/ COBRANÇA.*EMISSÃO.*VENCIMENTO/s);
+    assert.match(pdf,/REF0.*Boleto.*06\/10\/2026.*REF1.*Pix.*05\/10\/2026.*REF2.*DEPOSITO EM CONTA.*04\/10\/2026/s);
+    assert.match(pdf,/REF3.*Débito em conta.*03\/10\/2026.*REF4.*DINHEIRO.*02\/10\/2026.*REF5.*Não informado.*01\/10\/2026/s);
+    assert.doesNotMatch(pdf,/Vendedor Teste/);
+  }
+});
+
+test('wrapped methods stay on the same page as their documents in both PDFs',async()=>{
+  const items=prepareSellerTitles(Array.from({length:32},(_,i)=>({
+    ...row('DOC'+String(i).padStart(2,'0'),'2026-10-01'),
+    charge_type:'Depósito ou transferência bancária em conta corrente',
+  })),'2026-10-02');
+  for(const format of ['customer','consolidated']){
+    const pdf=decodePdf((await buildSellerDownload(items,issued,undefined,format)).bytes);
+    const pages=pdf.split('stream\n').filter(page=>page.includes('TÍTULO / COBRANÇA'));
+    assert.ok(pages.length>1);
+    assert.deepEqual(pdf.match(/DOC\d{2}/g),items.map(row=>row.id));
+    for(const page of pages){
+      const count=page.match(/DOC\d{2}/g).length;
+      assert.equal(page.match(/Depósito/g).length,count);
+      assert.equal(page.match(/corrente/g).length,count);
+    }
+  }
+});
+
+test('a changed payment method requires reviewing the selection before downloading',()=>{
+  const chosen=[{...selection[0],charge_type:'PIX'}];
+  const current=charge_type=>new Map([[chosen[0].id,{...chosen[0],charge_type}]]);
+  assert.doesNotThrow(()=>verifyChargeTypes(chosen,current(' Pix ')));
+  assert.throws(()=>verifyChargeTypes(chosen,current('BOLETO')),/tipo de cobrança/);
 });
 
 test('checked titles across sellers produce a ZIP with individual customer totals and newest first',async()=>{

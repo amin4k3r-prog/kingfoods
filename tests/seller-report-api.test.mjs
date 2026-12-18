@@ -12,7 +12,7 @@ test('seller report defaults to overdue and includes all unpaid titles only for 
     CREATE TABLE customers(id TEXT PRIMARY KEY, customer_code TEXT, name TEXT, seller_name TEXT);
     INSERT INTO customers VALUES ('c1', '001', 'Mercado Teste', 'Ana');
     CREATE TABLE cards(id TEXT PRIMARY KEY, due TEXT, kind TEXT, paid INTEGER, archived_at TEXT,
-      customer_id TEXT, document TEXT, title TEXT, customer TEXT, amount INTEGER, seller TEXT, issue_date TEXT);
+      customer_id TEXT, document TEXT, title TEXT, customer TEXT, amount INTEGER, seller TEXT, issue_date TEXT, charge_type TEXT);
     INSERT INTO cards(id,due,kind,paid,archived_at,customer_id,amount) VALUES
       ('overdue','2026-10-01','title',0,NULL,'c1',1000),
       ('today','2026-10-02','title',0,NULL,NULL,2000),
@@ -20,7 +20,8 @@ test('seller report defaults to overdue and includes all unpaid titles only for 
       ('paid','2026-10-01','title',1,NULL,'c1',4000),
       ('archived','2026-10-01','title',0,'2026-10-02','c1',5000),
       ('task','2026-10-01','task',0,NULL,NULL,6000);
-    UPDATE cards SET issue_date='2026-09-24' WHERE id='overdue';
+    UPDATE cards SET issue_date='2026-09-24', charge_type='PIX' WHERE id='overdue';
+    UPDATE cards SET charge_type='Débito em conta' WHERE id='future';
   `);
   globalThis.__sellerReportDb = {
     prepare(query) {
@@ -52,6 +53,7 @@ test('seller report defaults to overdue and includes all unpaid titles only for 
   const open = await getRows('?scope=open');
   assert.deepEqual(ids(open), ['overdue', 'today', 'future']);
   assert.deepEqual(ids(open), ids(pendingTitles(sql.prepare('SELECT * FROM cards ORDER BY due,id').all())));
+  assert.deepEqual(open.map(row => row.charge_type), ['PIX', null, 'Débito em conta']);
   assert.equal(open[0].issue_date, '2026-09-24');
   assert.equal(open[1].issue_date, null);
   assert.equal(open[1].customer_id, null);

@@ -9,9 +9,10 @@ import {Dialog, DialogContent, DialogDescription, DialogTitle} from '@/component
 import {readApiResponse} from '@/lib/api-response';
 import {
   daysLabel, filterSellerTitles, groupCustomerTitles, groupSellerTitles, prepareSellerTitles,
-  reportDate, reportDay, reportIssueDate, reportMoney, selectedSellerTitles, verifyCustomerSelection,
+  reportDate, reportDay, reportIssueDate, reportMoney, selectedSellerTitles, verifyChargeTypes, verifyCustomerSelection,
   type ReportFormat, type ReportScope, type ReportTitle, type SellerTitle,
 } from '@/lib/seller-report';
+import {ChargeTypeBadge} from './charge-type';
 import './seller-report.css';
 
 async function fetchOpenTitles(signal?: AbortSignal) {
@@ -68,7 +69,9 @@ function TitleList({rows, selected, toggle, busy}: {
           <td className="sr-client"><strong>{row.clientLabel}</strong>
             <small>{[!row.customer_id ? 'Sem cadastro vinculado' : row.customer_code && `Cód. ${row.customer_code}`, row.sellerLabel].filter(Boolean).join(' · ')}</small>
           </td>
-          <td className="sr-document"><span className="sr-mobile">Título </span>{doc}</td>
+          <td className="sr-document"><span className="sr-mobile">Título </span>{doc}
+            <ChargeTypeBadge value={row.charge_type} />
+          </td>
           <td className="sr-issue"><span className="sr-mobile">Emissão </span>{reportIssueDate(row.issue_date)}</td>
           <td className="sr-date"><span className="sr-mobile">Venc. </span>{reportDate(row.due)}</td>
           <td className="sr-state"><span data-tone={tone}>{row.days ? `${daysLabel(row.days)} em atraso` : row.status}</span></td>
@@ -180,6 +183,7 @@ export function SellerReportDialog() {
       if (chosen.some(row => row.issue_date !== current.get(row.id)?.issue_date)) {
         throw new Error('A data de emissão de um título mudou. Confira a seleção antes de exportar.');
       }
+      verifyChargeTypes(chosen,current);
       const {buildSellerDownload,loadSellerLogo} = await import('@/lib/seller-report');
       const file = await buildSellerDownload(available,issued,await loadSellerLogo(),format,scope);
       const url = URL.createObjectURL(new Blob([file.bytes as BlobPart],{type:file.type}));
@@ -223,7 +227,7 @@ export function SellerReportDialog() {
             </div>
             <label className="sr-field sr-search">
               <Search size={16}/>
-              <input type="search" aria-label="Buscar cliente, código ou título" placeholder="Cliente, código ou título"
+              <input type="search" aria-label="Buscar cliente, código, título ou tipo de cobrança" placeholder="Cliente, código, título ou cobrança"
                 value={search} disabled={busy} onChange={e => setSearch(e.target.value)}/>
               <span aria-hidden="true">Buscar</span>
             </label>

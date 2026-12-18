@@ -28,6 +28,17 @@ test('reads issue dates for existing and new installments in a Windows-1252 rece
   ]);
 });
 
+test('preserves each installment’s payment method from the ERP without guessing missing values', () => {
+  const methods = ['BOLETO', 'PIX', 'DEPOSITO EM CONTA', 'Débito em conta', 'DINHEIRO', ''];
+  const csv = [
+    'Documento;Fantasia;Vencimento;Saldo;Tipo cobrança',
+    ...methods.map((method, i) => `1001 - 1 - ${i+1};Loja;15/03/2026;30,00;${method}`),
+  ].join('\n');
+  const { rows, invalid } = previewReceivablesCsv(csv, [], []);
+  assert.deepEqual(invalid, []);
+  assert.deepEqual(rows.map(r => r.charge_type), methods.map(value => value || 'Não informado'));
+});
+
 test('matches issue date aliases regardless of accents and converts Brazilian dates', () => {
   for (const label of ['Data de emissão', 'Data Emissão', 'Emissao', 'DATA  DE EMISSAO']) {
     const csv = 'Documento;Fantasia;Vencimento;Saldo;' + label + '\nA;Loja;01/03/2024;50,00;29/02/2024';

@@ -113,6 +113,7 @@ html .editor :is(.csv-upload,.upload) {
   border-color:var(--kf-muted);
   border-radius:15px;
 }
+.editor:has(.title-history) {grid-template-columns:minmax(0,1fr)}
 html .editor :is(input,textarea)::placeholder, html .kf-shell .customer-search input::placeholder {color:var(--kf-muted)}
 html .editor :is(input:not([type=file]),textarea):focus-visible, html .editor :is(.csv-upload,.upload):focus-within {
   outline:2px solid var(--kf-focus);
