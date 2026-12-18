@@ -1,0 +1,287 @@
+/* The dialog is portalled outside the dashboard, so its palette is local. */
+.seller-report-dialog[data-slot="dialog-content"] {
+  --paper: #fff;
+  --ink: #1c222b;
+  --sub: #606a78;
+  --line: #e1e5eb;
+  --soft: #f5f6f8;
+  --accent: #855b13;
+  --selected: #fdf8ec;
+  --mark: #b78d3c;
+  --red: #b82330;
+  --pad: clamp(16px, 2vw, 28px);
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  width: min(1160px, calc(100vw - 40px));
+  max-width: none;
+  height: min(820px, calc(100dvh - 56px));
+  max-height: none;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  padding: 0;
+  overflow: hidden;
+  box-shadow: 0 24px 88px #080c173b, 0 4px 16px #080c1712;
+  font: 13px/1.4 Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -.01em;
+}
+.dark .seller-report-dialog[data-slot="dialog-content"] {
+  --paper: #181b20;
+  --ink: #f0f2f5;
+  --sub: #afb7c4;
+  --line: #343940;
+  --soft: #22262c;
+  --accent: #e6c27a;
+  --selected: #2c281f;
+  --mark: #d8ae5b;
+  --red: #ff969e;
+}
+.seller-report-dialog button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  font: inherit; font-weight: 600; color: inherit; transform: none;
+}
+.seller-report-dialog button:disabled {cursor: not-allowed; opacity: .5}
+.seller-report-dialog :is(input, button, select):focus-visible, .sr-list:focus-visible {
+  outline: 2px solid var(--mark); outline-offset: 2px;
+}
+.seller-report-dialog svg {flex: none}
+.seller-report-dialog > [data-slot="dialog-close"] {
+  width: 32px; height: 32px; right: var(--pad); top: 24px;
+  color: var(--sub); border-radius: 9px; background: var(--soft); opacity: 1;
+}
+.seller-report-dialog > [data-slot="dialog-close"]:hover {background: var(--line); color: var(--ink)}
+.sr-head {display: flex; align-items: center; gap: 14px; padding: 21px 60px 21px var(--pad)}
+.sr-emblem {
+  display: grid; place-items: center; flex: none;
+  width: 45px; height: 45px; border-radius: 13px;
+  background: #22252b; color: #e9c57a; box-shadow: inset 0 0 0 1px #e9c57a24;
+}
+.sr-head [data-slot="dialog-title"] {font-size: 21px; letter-spacing: -.035em; font-weight: 690; line-height: 1.25}
+.sr-head [data-slot="dialog-description"] {margin: 4px 0 0; font-size: 13px; line-height: 1.4; color: var(--sub)}
+.sr-body {display: flex; flex-direction: column; min-height: 0; flex: 1; padding: 0 var(--pad)}
+.sr-filters {display: grid; grid-template-columns: auto minmax(175px,1fr) minmax(198px,22%); gap: 10px}
+.sr-scope, .sr-format > div {
+  display: flex; align-items: stretch; padding: 4px; gap: 3px;
+  background: var(--soft); border-radius: 11px; min-height: 42px;
+}
+.sr-scope button, .sr-format button {
+  flex: 1 0 auto; padding: 6px 13px; color: var(--sub); border-radius: 8px; white-space: nowrap;
+}
+.sr-scope button[aria-pressed="true"], .sr-format button[aria-pressed="true"] {
+  color: var(--ink); background: var(--paper); box-shadow: 0 1px 4px #080d1814, 0 0 0 1px #838d9d20;
+}
+.sr-scope button:hover, .sr-format button:hover {color: var(--ink)}
+.sr-scope span {
+  color: var(--sub); font-size: 11px; border-radius: 6px; padding: 2px 6px;
+  background: color-mix(in srgb, var(--sub) 10%, transparent);
+}
+.sr-scope [aria-pressed=true] span {color: var(--accent); background: var(--selected)}
+.sr-scope button:first-child[aria-pressed=true] span {
+  background: color-mix(in srgb, var(--red) 10%, transparent); color: var(--red);
+}
+.sr-field {
+  display: flex; position: relative; align-items: center; min-width: 0;
+  border: 1px solid var(--line); border-radius: 10px; color: var(--sub); background: var(--paper);
+}
+.sr-field:focus-within {border-color: var(--mark); box-shadow: 0 0 0 3px color-mix(in srgb, var(--mark) 15%, transparent)}
+.sr-field svg {position: absolute; left: 12px; pointer-events: none}
+.sr-field svg:last-child {left: auto; right: 10px}
+.seller-report-dialog .sr-field :is(input[type=search],select) {
+  height: 100%; min-width: 0; width: 100%; margin: 0; padding: 8px 10px 8px 36px;
+  font: inherit; color: var(--ink); background: transparent; border: 0; box-shadow: none; outline: none;
+}
+.seller-report-dialog .sr-field input::placeholder {color: var(--sub)}
+.sr-search span {display: none}
+.seller-report-dialog .sr-field select {
+  cursor: pointer; appearance: none; padding-right: 30px; text-overflow: ellipsis;
+}
+.sr-field option {color: var(--ink); background: var(--paper)}
+.sr-actions, .sr-results, .sr-bulk {display: flex; align-items: center}
+.sr-actions {justify-content: space-between; gap: 8px; padding: 12px 0; font-size: 12px}
+.sr-results {gap: 10px; color: var(--sub)}
+.sr-results strong {color: var(--ink); font-weight: 620}
+.sr-results span {border-left: 1px solid var(--line); padding-left: 10px}
+.sr-bulk {gap: 15px}
+.sr-actions button {padding-block: 6px; gap: 5px}
+.sr-bulk button:last-child {color: var(--sub)}
+.sr-bulk button:not(:disabled):hover, .sr-results button, .sr-more, .sr-total button, .sr-empty button {color: var(--accent)}
+.sr-empty {
+  flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 12px; color: var(--sub); text-align: center; border: 1px dashed var(--line); border-radius: 12px;
+}
+.sr-list {
+  min-height: 0; flex: 1; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin;
+  border: 1px solid var(--line); border-radius: 12px; scrollbar-color: var(--line) transparent;
+}
+.sr-list table {width: 100%; border-collapse: separate; border-spacing: 0; text-align: left; table-layout: fixed}
+.sr-list th, .sr-list td {padding: 11px 9px; vertical-align: middle; overflow-wrap: anywhere}
+.sr-list th {
+  position: sticky; top: 0; z-index: 1; padding-block: 12px;
+  background: var(--soft); color: var(--sub); font-size: 12px; font-weight: 610;
+  border-bottom: 1px solid var(--line); white-space: nowrap;
+}
+.sr-list th svg {display: inline; vertical-align: -2px}
+.sr-list th:first-child, .sr-list .sr-tick {width: 44px; text-align: center; padding-right: 0}
+.sr-list th:nth-child(3) {width: 13%}
+.sr-list th:nth-child(4) {width: 16%}
+.sr-list th:nth-child(5) {width: 123px}
+.sr-list th:nth-child(6) {width: 163px}
+.sr-list th:last-child, .sr-amount {width: 15%; text-align: right; padding-right: 18px}
+.sr-list tbody tr {cursor: pointer}
+.sr-list tbody tr:hover {background: var(--soft)}
+.sr-list tbody tr[data-checked=true] {background: var(--selected)}
+.sr-list tr[data-checked=true] .sr-tick {box-shadow: inset 3px 0 var(--mark)}
+.sr-list tbody tr + tr td {border-top: 1px solid var(--line)}
+.seller-report-dialog .sr-tick input[type=checkbox] {
+  width: 17px; height: 17px; padding: 0; margin: 0; cursor: pointer;
+  vertical-align: middle; accent-color: var(--accent); border-radius: 5px; box-shadow: none;
+}
+.sr-client strong {display: block; font-weight: 620; line-height: 1.35}
+.sr-client small {display: block; color: var(--sub); font-size: 11px; margin-top: 2px}
+.sr-client small:empty {display: none}
+.sr-document, .sr-seller, .sr-date {color: var(--sub); font-size: 12px}
+.sr-amount {font-weight: 650; letter-spacing: -.02em}
+.sr-state span {
+  display: inline-flex; align-items: center; gap: 6px; border-radius: 7px; padding: 4px 8px;
+  color: var(--tone); background: color-mix(in srgb, var(--tone) 9%, transparent);
+  font-size: 11px; font-weight: 600;
+}
+.sr-state span::before {content: ''; width: 6px; height: 6px; border-radius: 50%; flex: none; background: currentColor}
+.sr-state [data-tone="late-0"] {--tone: light-dark(#886011,#ebc571)}
+.sr-state [data-tone="late-1"] {--tone: light-dark(#a14d14,#ffb275)}
+.sr-state [data-tone="late-2"] {--tone: light-dark(#b33927,#ff9679)}
+.sr-state [data-tone="late-3"] {--tone: light-dark(#b21f35,#ff7b8b)}
+.sr-state [data-tone="today"] {--tone: light-dark(#355caa,#94bcff)}
+.sr-state [data-tone="future"] {--tone: light-dark(#23765b,#74d6b2)}
+.sr-list .sr-more {width: 100%; border-top: 1px solid var(--line); padding: 14px; color: var(--accent)}
+.sr-mobile {display: none}
+.sr-warning {display: flex; align-items: center; gap: 8px; padding: 12px var(--pad) 0; color: var(--red); font-size: 12px}
+.sr-warning button {margin-left: auto}
+.seller-report-footer {
+  padding: 20px var(--pad); display: grid; align-items: center;
+  grid-template-columns: auto 1fr auto; gap: 24px;
+}
+.sr-format {display: grid; gap: 6px; min-width: 264px}
+.sr-format button[aria-pressed=true] svg {color: var(--accent)}
+.sr-format small {color: var(--sub); font-size: 12px; padding-left: 3px}
+.sr-total {display: grid; justify-items: end; gap: 2px; color: var(--sub); font-size: 12px}
+.sr-total strong {font-size: 22px; font-weight: 690; line-height: 1.2; letter-spacing: -.04em; color: var(--ink)}
+.sr-total button {color: var(--accent); font-size: 11px}
+.seller-report-dialog .sr-download {
+  background: #bb2530; color: white; border-radius: 10px; min-height: 46px;
+  padding: 12px 20px; min-width: 154px; font-size: 14px;
+}
+.seller-report-dialog .sr-download:not(:disabled):hover {background: #a81f29; box-shadow: 0 4px 12px #ba1b2725}
+.seller-report-dialog .sr-download:disabled {background: var(--soft); color: var(--sub); opacity: 1}
+@media (prefers-reduced-motion:no-preference) {
+  .sr-spin {animation: sr-rotate .85s linear infinite}
+  @keyframes sr-rotate {to {transform: rotate(360deg)}}
+}
+
+@media (max-width: 960px) {
+  .seller-report-dialog[data-slot="dialog-content"] {width: calc(100vw - 24px); height: calc(100dvh - 24px)}
+  .sr-filters {grid-template-columns: 1fr 1fr}
+  .sr-scope {grid-column: 1/-1}
+  .sr-list th:nth-child(4) {width: 13%}
+  .sr-list th:nth-child(5) {width: 110px}
+  .sr-list th:nth-child(6) {width: 143px}
+  .sr-list th, .sr-list td {padding-inline: 6px}
+  .seller-report-footer {gap: 14px}
+  .sr-total strong {font-size: 19px}
+}
+@media (max-width: 790px) {
+  .sr-list thead {
+    position: absolute; width: 1px; height: 1px; overflow: hidden;
+    clip-path: inset(50%); white-space: nowrap;
+  }
+  .sr-list table, .sr-list tbody {display: block}
+  .sr-list tbody tr {
+    display: grid; align-items: center; gap: 5px 10px;
+    grid-template-columns: 19px minmax(0,1fr) auto;
+    grid-template-areas: "tick client amount" "tick doc date" "tick seller state";
+    padding: 13px 12px;
+  }
+  .sr-list tbody tr + tr {border-top: 1px solid var(--line)}
+  .sr-list tbody td, .sr-list .sr-tick {display: block; padding: 0; width: auto; font-size: 12px}
+  .sr-list tbody tr + tr td {border: 0}
+  .sr-list tr[data-checked=true] .sr-tick {box-shadow: none}
+  .sr-list tr[data-checked=true] {box-shadow: inset 3px 0 var(--mark)}
+  .sr-tick {grid-area: tick; align-self: start}
+  .sr-list .sr-client {grid-area: client; font-size: 13px}
+  .sr-client small {font-size: 11px}
+  .sr-list .sr-amount {grid-area: amount; align-self: start; font-size: 14px}
+  .sr-seller {grid-area: seller}
+  .sr-document {grid-area: doc}
+  .sr-date {grid-area: date; text-align: right}
+  .sr-state {grid-area: state; text-align: right}
+  .sr-mobile {display: inline}
+  .sr-actions {flex-wrap: wrap; padding-block: 8px}
+  .sr-results {flex-wrap: wrap; gap: 8px}
+  .sr-bulk {margin-left: auto}
+  .seller-report-footer {grid-template-columns: 1fr auto; padding-block: 14px}
+  .sr-format {grid-column: 1/-1; text-align: center}
+  .sr-total {justify-items: start}
+}
+@media (max-width: 600px) {
+  .seller-report-dialog[data-slot="dialog-content"] {
+    --pad: 14px; width: 100%; height: 100dvh; border-radius: 0; border: none;
+    padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom);
+  }
+  .sr-head {padding: 16px 50px 14px var(--pad); gap: 9px}
+  .sr-head [data-slot="dialog-title"] {font-size: 17px}
+  .sr-head [data-slot="dialog-description"] {font-size: 12px; margin-top: 3px}
+  .sr-emblem {display: none}
+  .seller-report-dialog > [data-slot="dialog-close"] {top: calc(16px + env(safe-area-inset-top))}
+  .sr-filters {gap: 8px; grid-template-columns: 1.12fr 1fr}
+  .sr-field {height: 40px}
+  .sr-field svg {left: 9px}
+  .seller-report-dialog .sr-field :is(input[type=search],select) {padding-left: 30px; font-size: 12px}
+  .sr-filter svg:first-child {display: none}
+  .seller-report-dialog .sr-field.sr-filter select {padding-left: 10px; padding-right: 25px; font-size: 12px}
+  .sr-scope button, .sr-format button {font-size: 12px; padding-inline: 6px; gap: 5px}
+  .sr-actions {gap: 2px; font-size: 12px; padding: 10px 0 4px}
+  .sr-results, .sr-bulk {width: 100%}
+  .sr-results button {margin-left: auto; padding-block: 0}
+  .sr-bulk {justify-content: space-between}
+  .sr-bulk button {min-height: 34px}
+  .seller-report-footer {gap: 10px; padding-block: 12px}
+  .sr-format {gap: 4px}
+  .sr-total span, .sr-format small {font-size: 11px}
+  .sr-total strong {font-size: clamp(15px,4.5vw,19px); overflow-wrap: anywhere}
+  .seller-report-dialog .sr-download {min-width: 122px; padding-inline: 10px; font-size: 13px; white-space: nowrap}
+  .sr-state span {font-size: 10px; padding: 4px 6px}
+  .sr-list tbody tr {gap: 5px 7px; padding-inline: 9px; grid-template-columns: 18px minmax(0,1fr) minmax(0,41%)}
+  .sr-list .sr-amount {font-size: 13px}
+}
+@media (max-width: 410px) {
+  .sr-filters {grid-template-columns: minmax(0,1fr) 158px}
+  .seller-report-dialog .sr-field input::placeholder {color: transparent}
+  .sr-search input:placeholder-shown + span {
+    position: absolute; display: block; left: 30px; font-size: 12px; pointer-events: none;
+  }
+  .sr-format {min-width: 0}
+}
+@media (max-width: 359px) {
+  .seller-report-dialog .sr-download {padding-inline: 8px; font-size: 12px}
+  .seller-report-dialog .sr-download svg {display: none}
+  .sr-total span {font-size: 10px}
+  .sr-scope button {padding-inline: 3px; font-size: 11px}
+}
+@media (max-height: 640px) {
+  .seller-report-dialog[data-slot="dialog-content"] {height: calc(100dvh - 8px); overflow-y: auto}
+  .sr-head, .seller-report-footer {padding-block: 10px}
+  .sr-head [data-slot="dialog-description"], .sr-emblem {display: none}
+  .sr-body {flex: 1 0 auto; min-height: 0}
+  .sr-list, .sr-empty {flex: 1 0 165px; height: 165px; min-height: 165px}
+  .seller-report-dialog > [data-slot="dialog-close"] {top: 6px}
+}
+@media (max-height: 490px) and (min-width: 791px) {
+  .sr-filters {grid-template-columns: auto 1fr 195px}
+  .sr-scope {grid-column: auto}
+  .sr-head, .seller-report-footer, .sr-actions {padding-block: 6px}
+  .sr-list, .sr-empty {flex-basis: 125px; min-height: 125px}
+  .sr-head [data-slot="dialog-title"] {font-size: 18px}
+}

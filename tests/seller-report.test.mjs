@@ -62,6 +62,15 @@ test('TODOS merges sellers in descending due date order and permits filtering',(
   assert.deepEqual(selectedSellerTitles(selection,new Set()),[]);
 });
 
+test('report search matches names without accents, customer codes and titles within the seller filter',()=>{
+  const items=selection.map(r=>r.customer_id==='b'?{...r,clientLabel:'Empório Goiás'}:r);
+  for(const query of ['  EMPORIO goias ', '456', 'doc-middle']){
+    assert.deepEqual(filterSellerTitles(items,'Ana',query).map(r=>r.id),['DOC-MIDDLE']);
+    assert.deepEqual(filterSellerTitles(items,'Bruno',query),[]);
+  }
+  assert.deepEqual(filterSellerTitles(items,'','  '),items);
+});
+
 test('checked titles across sellers produce a ZIP with individual customer totals and newest first',async()=>{
   const checked=new Set(['DOC-OLD','DOC-MIDDLE','DOC-NEW']);
   const download=await buildSellerDownload(selectedSellerTitles(selection,checked),issued);
