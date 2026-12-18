@@ -1,6 +1,6 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';
 import {unzipSync} from 'fflate';
-import {ALL_RECIPIENTS,buildSellerDownload,filterSellerTitles,selectedRecipients,verifyCustomerSelection,prepareSellerTitles,buildSellerPdf,reportDay,groupSellerTitles} from '../lib/seller-report.ts';
+import {buildSellerDownload,filterSellerTitles,selectedSellerTitles,verifyCustomerSelection,prepareSellerTitles,buildSellerPdf,reportDay,groupSellerTitles} from '../lib/seller-report.ts';
 const row=(id,due,seller='Vendedor Teste')=>({id,document:id,title:id,customer_id:'c',customer:'Cliente Teste',due,amount:10000,seller,customer_code:'123',customer_name:'Cliente Teste',customer_seller:null});
 const rows=[row('HOJE','2026-10-02'),row('FUTURO','2026-10-03'),row('RECENTE','2026-10-01'),row('ANTIGO','2026-09-01')];
 test('only strictly overdue titles enter selection and totals',()=>{const r=prepareSellerTitles(rows,'2026-10-02');assert.deepEqual(r.map(x=>x.id),['RECENTE','ANTIGO']);assert.equal(r.reduce((n,x)=>n+x.amount,0),20000);assert.ok(r.every(x=>x.days>0&&x.status==='Vencido'));});
@@ -59,12 +59,12 @@ const decodePdf=bytes=>new TextDecoder().decode(bytes)
 test('TODOS merges sellers in descending due date order and permits filtering',()=>{
   assert.deepEqual(filterSellerTitles(selection,'').map(r=>r.id),['DOC-NEW','DOC-MIDDLE','DOC-OLD']);
   assert.deepEqual(filterSellerTitles(selection,'Ana').map(r=>r.id),['DOC-NEW','DOC-MIDDLE']);
-  assert.equal(selectedRecipients(selection,'').length,0);
-  assert.equal(selectedRecipients(selection,ALL_RECIPIENTS).length,3);
+  assert.deepEqual(selectedSellerTitles(selection,new Set()),[]);
 });
 
-test('TODOS produces a ZIP with individual customer totals and newest first',async()=>{
-  const download=await buildSellerDownload(selectedRecipients(selection,ALL_RECIPIENTS),issued);
+test('checked titles across sellers produce a ZIP with individual customer totals and newest first',async()=>{
+  const checked=new Set(['DOC-OLD','DOC-MIDDLE','DOC-NEW']);
+  const download=await buildSellerDownload(selectedSellerTitles(selection,checked),issued);
   assert.equal(download.type,'application/zip');
   const files=unzipSync(download.bytes);
   assert.equal(Object.keys(files).length,2);
@@ -75,8 +75,27 @@ test('TODOS produces a ZIP with individual customer totals and newest first',asy
   assert.doesNotMatch(second,/DOC-NEW|DOC-OLD|FUTURO/);
 });
 
+test('only checked titles enter each PDF even if another title belongs to the same customer',async()=>{
+  const checked=new Set(['DOC-OLD','DOC-MIDDLE']);
+  const chosen=selectedSellerTitles(selection,checked);
+  const download=await buildSellerDownload(chosen,issued);
+  const files=Object.values(unzipSync(download.bytes)).map(decodePdf);
+  assert.equal(files.length,2);
+  for(const pdf of files){
+    assert.match(pdf,/R\$ 100,00/);
+    assert.doesNotMatch(pdf,/DOC-NEW/);
+  }
+  assert.match(files[0],/DOC-MIDDLE/);
+  assert.match(files[1],/DOC-OLD/);
+  checked.delete('DOC-MIDDLE');
+  const single=await buildSellerDownload(selectedSellerTitles(selection,checked),issued);
+  assert.equal(single.type,'application/pdf');
+  assert.match(decodePdf(single.bytes),/DOC-OLD/);
+  assert.doesNotMatch(decodePdf(single.bytes),/DOC-MIDDLE|DOC-NEW/);
+});
+
 test('one recipient always gets a newest-first PDF even when input is reversed',async()=>{
-  const single=selectedRecipients(selection,'customer:c');
+  const single=selectedSellerTitles(selection,new Set(['DOC-OLD','DOC-NEW']));
   const file=await buildSellerDownload([...single].reverse(),issued);
   assert.equal(file.type,'application/pdf');
   assert.match(decodePdf(file.bytes),/DOC-NEW.*DOC-OLD/s);
