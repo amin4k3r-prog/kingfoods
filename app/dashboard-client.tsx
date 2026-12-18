@@ -1013,19 +1013,20 @@ export default function Home({user}:{user:AuthUser}) {
                   <small>Todos os {importPreview.rows.length} títulos da prévia serão processados ao importar.</small>
                 </div>
               )}
-              {importPreview.valid.length > 0 && (
+              {importPreview.rows.length > 0 && (
                 <div className="import-preview-wrap">
                   <table className="import-preview-table">
                     <thead>
                       <tr>
                         <th>Cliente</th>
                         <th>Documento</th>
+                        <th>Emissão</th>
                         <th>Vencimento</th>
                         <th>Saldo</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {importPreview.valid.slice(0, 8).map((row) => (
+                      {importPreview.rows.slice(0, 8).map((row) => (
                         <tr key={row.document}>
                           <td>
                             {row.customer_id
@@ -1033,15 +1034,16 @@ export default function Home({user}:{user:AuthUser}) {
                               : row.customer}
                           </td>
                           <td>{row.document}</td>
+                          <td>{row.issue_date?.split("-").reverse().join("/") ?? "—"}</td>
                           <td>{row.due.split("-").reverse().join("/")}</td>
                           <td>{money(row.amount)}</td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
-                  {importPreview.valid.length > 8 && (
+                  {importPreview.rows.length > 8 && (
                     <small>
-                      + {importPreview.valid.length - 8} título(s) válido(s) na
+                      + {importPreview.rows.length - 8} título(s) válido(s) na
                       importação
                     </small>
                   )}

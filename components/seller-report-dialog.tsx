@@ -1,6 +1,6 @@
 'use client';
 
-import {useEffect, useMemo, useState} from 'react';
+import {useEffect, useMemo, useRef, useState} from 'react';
 import {
   ArrowDown, CheckCheck, ChevronDown, CircleAlert, Download, FileChartColumn,
   FileDown, Files, FileText, Inbox, LoaderCircle, Search, UserRound, X,
@@ -9,7 +9,7 @@ import {Dialog, DialogContent, DialogDescription, DialogTitle} from '@/component
 import {readApiResponse} from '@/lib/api-response';
 import {
   daysLabel, filterSellerTitles, groupCustomerTitles, groupSellerTitles, prepareSellerTitles,
-  reportDate, reportDay, reportMoney, selectedSellerTitles, verifyCustomerSelection,
+  reportDate, reportDay, reportIssueDate, reportMoney, selectedSellerTitles, verifyCustomerSelection,
   type ReportFormat, type ReportScope, type ReportTitle, type SellerTitle,
 } from '@/lib/seller-report';
 import './seller-report.css';
@@ -34,13 +34,24 @@ function TitleList({rows, selected, toggle, busy}: {
   busy: boolean;
 }) {
   const [limit, setLimit] = useState(100);
+  const more = useRef<HTMLButtonElement>(null);
+  // Load the next rows while scrolling. Bulk selection uses the full filtered list.
+  useEffect(() => {
+    const button = more.current;
+    if (!button || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) setLimit(limit+100);
+    }, {root:button.parentElement, rootMargin:'360px 0px'});
+    observer.observe(button);
+    return () => observer.disconnect();
+  }, [limit,rows.length]);
   return <div className="sr-list" tabIndex={0} role="region" aria-label="Títulos disponíveis">
     <table>
       <thead><tr>
         <th scope="col"><span className="sr-only">Marcar</span></th>
         <th scope="col">Cliente</th>
         <th scope="col">Título</th>
-        <th scope="col">Vendedor</th>
+        <th scope="col">Emissão</th>
         <th scope="col" aria-sort="descending">Vencimento <ArrowDown size={13}/></th>
         <th scope="col">Situação</th>
         <th scope="col">Valor</th>
@@ -55,17 +66,17 @@ function TitleList({rows, selected, toggle, busy}: {
           <td className="sr-tick"><input type="checkbox" aria-label={`Selecionar título ${doc}`}
             checked={checked} disabled={busy} onChange={() => toggle(row.id)}/></td>
           <td className="sr-client"><strong>{row.clientLabel}</strong>
-            <small>{!row.customer_id ? 'Sem cadastro vinculado' : row.customer_code && `Cód. ${row.customer_code}`}</small>
+            <small>{[!row.customer_id ? 'Sem cadastro vinculado' : row.customer_code && `Cód. ${row.customer_code}`, row.sellerLabel].filter(Boolean).join(' · ')}</small>
           </td>
           <td className="sr-document"><span className="sr-mobile">Título </span>{doc}</td>
-          <td className="sr-seller">{row.sellerLabel}</td>
+          <td className="sr-issue"><span className="sr-mobile">Emissão </span>{reportIssueDate(row.issue_date)}</td>
           <td className="sr-date"><span className="sr-mobile">Venc. </span>{reportDate(row.due)}</td>
           <td className="sr-state"><span data-tone={tone}>{row.days ? `${daysLabel(row.days)} em atraso` : row.status}</span></td>
           <td className="sr-amount">{reportMoney(row.amount)}</td>
         </tr>;
       })}</tbody>
     </table>
-    {rows.length > limit && <button type="button" className="sr-more" onClick={() => setLimit(limit+100)}>
+    {rows.length > limit && <button ref={more} type="button" className="sr-more" onClick={() => setLimit(limit+100)}>
       Mostrar mais {titleCount(Math.min(100,rows.length-limit))}
     </button>}
   </div>;
@@ -76,7 +87,7 @@ export function SellerReportDialog() {
   const [titles,setTitles] = useState<ReportTitle[]>([]);
   const [seller,setSeller] = useState('');
   const [search,setSearch] = useState('');
-  const [scope,setScope] = useState<ReportScope>('overdue');
+  const [scope,setScope] = useState<ReportScope>('open');
   const [format,setFormat] = useState<ReportFormat>('customer');
   const [selected,setSelected] = useState<Set<string>>(new Set());
   const [loading,setLoading] = useState(false);
@@ -92,7 +103,7 @@ export function SellerReportDialog() {
     setLoading(true);
     setTitles([]);
     clearFilters();
-    setScope('overdue');
+    setScope('open');
     setFormat('customer');
     setError('');
     setSelected(new Set());
@@ -166,6 +177,9 @@ export function SellerReportDialog() {
       if (chosen.some(row => row.amount !== current.get(row.id)?.amount || row.due !== current.get(row.id)?.due)) {
         throw new Error('Há valores ou vencimentos atualizados. Confira a seleção antes de exportar.');
       }
+      if (chosen.some(row => row.issue_date !== current.get(row.id)?.issue_date)) {
+        throw new Error('A data de emissão de um título mudou. Confira a seleção antes de exportar.');
+      }
       const {buildSellerDownload,loadSellerLogo} = await import('@/lib/seller-report');
       const file = await buildSellerDownload(available,issued,await loadSellerLogo(),format,scope);
       const url = URL.createObjectURL(new Blob([file.bytes as BlobPart],{type:file.type}));
@@ -200,11 +214,11 @@ export function SellerReportDialog() {
         <div className="sr-body">
           <div className="sr-filters">
             <div className="sr-scope" role="group" aria-label="Situação dos títulos">
-              <button type="button" disabled={busy} aria-pressed={scope==='overdue'} onClick={() => changeScope('overdue')}>
-                Vencidos <span>{overdue.length}</span>
-              </button>
               <button type="button" disabled={busy} aria-pressed={scope==='open'} onClick={() => changeScope('open')}>
                 Todos em aberto <span>{titles.length}</span>
+              </button>
+              <button type="button" disabled={busy} aria-pressed={scope==='overdue'} onClick={() => changeScope('overdue')}>
+                Vencidos <span>{overdue.length}</span>
               </button>
             </div>
             <label className="sr-field sr-search">

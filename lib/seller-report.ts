@@ -1,10 +1,15 @@
-export type SellerTitle={id:string;document:string|null;title:string;customer_id:string|null;customer:string|null;due:string;amount:number;seller:string|null;customer_code:string|null;customer_name:string|null;customer_seller:string|null};
+export type SellerTitle={id:string;document:string|null;title:string;customer_id:string|null;customer:string|null;issue_date?:string|null;due:string;amount:number;seller:string|null;customer_code:string|null;customer_name:string|null;customer_seller:string|null};
 export type ReportTitle=SellerTitle&{sellerLabel:string;clientLabel:string;days:number;status:string;level:number};
 export type ReportScope='overdue'|'open';
 export type ReportFormat='customer'|'consolidated';
 const moneyFormatter=new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'});
 export const reportMoney=(cents:number)=>moneyFormatter.format(cents/100);
 export const reportDate=(date:string)=>date.split('-').reverse().join('/');
+export function reportIssueDate(date?:string|null){
+  if(!date||!/^\d{4}-\d{2}-\d{2}$/.test(date)) return '—';
+  const timestamp=Date.parse(date);
+  return Number.isFinite(timestamp)&&new Date(timestamp).toISOString().slice(0,10)===date?reportDate(date):'—';
+}
 export const reportDay=(now=new Date())=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).format(now);
 export const daysLabel=(days:number)=>`${days} ${days===1?'dia':'dias'}`;
 const sellerName=(value:string|null)=>value?.trim()&& !['não informado','nao informado'].includes(value.trim().toLocaleLowerCase('pt-BR'))?value.trim():'';
@@ -32,7 +37,14 @@ export function groupSellerTitles(rows:ReportTitle[]){
 // Standard PDF font encoding supports Portuguese and selectable text.
 const winAnsi:Record<string,number>={'–':150,'—':151,'‘':145,'’':146,'“':147,'”':148,'€':128,'•':149};
 function pdfText(value:string){return '('+Array.from(value.normalize('NFC').replace(/[\r\n\t]/g,' ')).map(char=>{const code=winAnsi[char]??char.charCodeAt(0);return code>255?'?':code<32?' ':`\\${code.toString(8).padStart(3,'0')}`;}).join('')+')';}
-function textWidth(value:string,size:number){return Array.from(value).reduce((sum,c)=>sum+(/[MWmw@%]/.test(c)?1:/[ilI.,:;!'| ]/.test(c)?.3:/[A-ZÀ-Ý]/.test(c)?.78:.62)*size,0);}
+function textWidth(value:string,size:number){
+  return Array.from(value).reduce((sum,c)=>{
+    // Use Helvetica's digit and hyphen widths for installment numbers.
+    if(/[0-9]/.test(c)) return sum+0.556*size;
+    if(c==='-') return sum+0.333*size;
+    return sum+(/[MWmw@%]/.test(c)?1:/[ilI.,:;!'| /]/.test(c)?.3:/[A-ZÀ-Ý]/.test(c)?.78:.62)*size;
+  },0);
+}
 function wrap(value:string,width:number,size:number){
  const lines:string[]=[];let line='';
  for(const word of value.replace(/\s+/g,' ').trim().split(' ')){
@@ -83,7 +95,7 @@ const statusColor=(row:ReportTitle)=>row.days>0?red:row.status==='Vence hoje'?'0
 
 function createReportPdf(issued:Date,logo?:string){
   const clock=issued.toLocaleTimeString('pt-BR',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit',hour12:false});
-  const emission=reportDate(reportDay(issued))+' às '+clock+' (Brasília)';
+  const generatedAt=reportDate(reportDay(issued))+' às '+clock+' (Brasília)';
   const pages:string[][]=[];
   let commands:string[]=[];
   const rect=(x:number,top:number,w:number,h:number,color:string)=>{
@@ -93,6 +105,17 @@ function createReportPdf(issued:Date,logo?:string){
     commands.push('BT /'+(bold?'F2':'F1')+' '+size+' Tf '+spacing+' Tc '+color+' rg 1 0 0 1 '+x+' '+(842-top-size)+' Tm '+pdfText(value)+' Tj ET');
   };
   const label=(value:string,x:number,top:number,color=muted)=>text(value,x,top,8,true,color,0.85);
+  function columnLabels(top:number,status='SITUAÇÃO'){
+    label('TÍTULO',44,top,white);
+    label('EMISSÃO',166,top,white);
+    label('VENCIMENTO',248,top,white);
+    label(status,341,top,white);
+    label('VALOR',518,top,white);
+  }
+  function titleDates(row:ReportTitle,top:number,size:number){
+    text(reportIssueDate(row.issue_date),166,top,size);
+    text(reportDate(row.due),248,top,size);
+  }
   const amount=(cents:number,right:number,top:number,width:number,size:number,color=ink)=>{
     const value=reportMoney(cents);
     const fontSize=Math.min(size,width/moneyWidth(value,1));
@@ -108,10 +131,10 @@ function createReportPdf(issued:Date,logo?:string){
     if(heading){
       label('CONSOLIDADO  /  USO INTERNO',148,21,gold);
       text(heading,148,37,20,true,white);
-      text(emission,148,69,10,false,'0.86 0.86 0.86');
+      text('Gerado em '+generatedAt,148,69,10,false,'0.86 0.86 0.86');
     }else{
-      label('DATA DE EMISSÃO',148,33,gold);
-      text(emission,148,49,14,true,white);
+      label('RELATÓRIO GERADO EM',148,33,gold);
+      text(generatedAt,148,49,14,true,white);
     }
     // Layered vector flames, clipped to the right of the masthead.
     commands.push('q 1 0 0 1 440 736 cm 0 0 155 106 re W n',
@@ -136,7 +159,7 @@ function createReportPdf(issued:Date,logo?:string){
     });
     return serializePdf(pages,pageHeight,logo);
   }
-  return {newPage,rect,text,label,amount,finish};
+  return {newPage,rect,text,label,columnLabels,titleDates,amount,finish};
 }
 
 function serializePdf(pages:string[][],pageHeight:number,logo?:string){
@@ -165,7 +188,7 @@ function customerPdf(rows:ReportTitle[],issued:Date,logo?:string){
     throw new Error('Gere um PDF separado para cada cliente.');
   }
   const statement=rows.some(row=>row.days<=0);
-  const {newPage,rect,text,label,amount,finish}=createReportPdf(issued,logo);
+  const {newPage,rect,text,label,columnLabels,titleDates,amount,finish}=createReportPdf(issued,logo);
   let y=0;
   const total=reportMoney(rows.reduce((sum,row)=>sum+row.amount,0));
   const names=wrap(client.clientLabel,306,16);
@@ -178,9 +201,7 @@ function customerPdf(rows:ReportTitle[],issued:Date,logo?:string){
     text(total,365,146,Math.min(20,198/moneyWidth(total,1)),true,red);
     y=194+(names.length-1)*19;
     rect(32,y,531,28,ink);
-    ['TÍTULO','VENCIMENTO',statement?'SITUAÇÃO':'ATRASO','VALOR'].forEach((item,i)=>{
-      label(item,[44,200,statement?310:332,518][i],y+10,white);
-    });
+    columnLabels(y+10,statement?'SITUAÇÃO':'ATRASO');
     y+=28;
   }
   function customerNote(top:number){
@@ -199,17 +220,17 @@ function customerPdf(rows:ReportTitle[],issued:Date,logo?:string){
 
   startPage();
   for(const [index,row] of rows.entries()){
-    const doc=wrap(row.document||row.title,145,11);
+    const doc=wrap(row.document||row.title,112,11);
     const height=Math.max(42,18+14*doc.length);
     const reserve=index===rows.length-1?115:0;
     if(y+height+reserve>784 && y>222+(names.length-1)*19) startPage();
     if(y+height+reserve>784) throw new Error('O título contém texto muito extenso para uma página. Confira o documento.');
     const middle=y+height/2;
     doc.forEach((s,n)=>text(s,44,middle-7*doc.length+n*14,11,true));
-    text(reportDate(row.due),200,middle-7,11);
-    if(statement) text(statusText(row),310,middle-7,10,true,statusColor(row));
-    else text(daysLabel(row.days),332,middle-7,11,true,ages[row.level]);
-    amount(row.amount,551,middle-7,120,11.5);
+    titleDates(row,middle-7,11);
+    if(statement) text(statusText(row),341,middle-7,9.5,true,statusColor(row));
+    else text(daysLabel(row.days),341,middle-7,11,true,ages[row.level]);
+    amount(row.amount,551,middle-7,95,11.5);
     y+=height;
     rect(32,y-0.5,531,0.5,line);
   }
@@ -220,7 +241,7 @@ function customerPdf(rows:ReportTitle[],issued:Date,logo?:string){
 
 // Internal statements share the PDF drawing primitives, never the customer-facing note.
 function consolidatedPdf(rows:ReportTitle[],groups:Map<string,ReportTitle[]>,issued:Date,scope:ReportScope,logo?:string){
-  const {newPage,rect,text,label,amount,finish}=createReportPdf(issued,logo);
+  const {newPage,rect,text,label,columnLabels,titleDates,amount,finish}=createReportPdf(issued,logo);
   const total=rows.reduce((sum,row)=>sum+row.amount,0);
   const late=rows.filter(row=>row.days>0);
   const overdue=late.reduce((sum,row)=>sum+row.amount,0);
@@ -242,28 +263,24 @@ function consolidatedPdf(rows:ReportTitle[],groups:Map<string,ReportTitle[]>,iss
     rect(201,128,0.6,46,line);
     rect(386,128,0.6,46,line);
     rect(32,193,531,26,ink);
-    ['TÍTULO','VENDEDOR','VENCIMENTO','SITUAÇÃO','VALOR'].forEach((column,index)=>{
-      label(column,[44,141,256,341,518][index],201,white);
-    });
+    columnLabels(201);
     y=219;
   }
 
   startPage();
   for(const titles of clients){
     const first=titles[0];
-    const code=first.customer_code?'Cód. '+first.customer_code+' · ':first.customer_id?'':'Sem vínculo · ';
-    const name=wrap(code+first.clientLabel,334,10.5);
+    const name=wrap(first.clientLabel,334,10.5);
     const headerHeight=19+name.length*13;
     const subtotal=titles.reduce((sum,row)=>sum+row.amount,0);
     for(const [index,row] of titles.entries()){
-      const doc=wrap(row.document||row.title,87,9.5);
-      const seller=wrap(row.sellerLabel,104,9.5);
-      const height=16+12*Math.max(doc.length,seller.length);
+      const doc=wrap(row.document||row.title,112,9.5);
+      const height=16+12*doc.length;
       // Keep the group name with its first row and repeat it on continuation pages.
       const pageBreak=y+height+(index===0?headerHeight:0)>pageBottom;
       if(pageBreak) startPage();
       if(index===0||pageBreak){
-        if(y+headerHeight+height>pageBottom) throw new Error('O nome, o título ou o vendedor é muito extenso. Confira o cadastro.');
+        if(y+headerHeight+height>pageBottom) throw new Error('O nome ou o título é muito extenso. Confira o cadastro.');
         rect(32,y,531,headerHeight,'0.968 0.963 0.948');
         rect(32,y,2,headerHeight,'0.77 0.57 0.22');
         name.forEach((part,i)=>text(part,44,y+9+i*13,10.5,true));
@@ -275,8 +292,7 @@ function consolidatedPdf(rows:ReportTitle[],groups:Map<string,ReportTitle[]>,iss
       }
       const middle=y+height/2;
       doc.forEach((part,i)=>text(part,44,middle-6*doc.length+i*12,9.5,true));
-      seller.forEach((part,i)=>text(part,141,middle-6*seller.length+i*12,9.5));
-      text(reportDate(row.due),256,middle-6,9.5);
+      titleDates(row,middle-6,9.5);
       text(statusText(row),341,middle-6,9,true,statusColor(row));
       amount(row.amount,551,middle-6,95,9.5);
       y+=height;

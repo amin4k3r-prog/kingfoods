@@ -7,7 +7,7 @@ type ExistingTitle = {
   paid: number; archived_at: string | null;
 };
 
-function validDue(value: unknown): value is string {
+function validDate(value: unknown): value is string {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value))
     return false;
   const date = new Date(value + "T00:00:00Z");
@@ -52,7 +52,8 @@ export async function POST(request: Request) {
         typeof row.customer !== "string" ||
         !row.customer.trim() ||
         row.customer.length > 200 ||
-        !validDue(row.due) ||
+        !validDate(row.due) ||
+        (row.issue_date != null && !validDate(row.issue_date)) ||
         typeof row.amount !== "number" ||
         !Number.isSafeInteger(row.amount) ||
         row.amount <= 0 ||
@@ -75,7 +76,7 @@ export async function POST(request: Request) {
       documents.add(document);
       rows.push({
         document, customer_id: row.customer_id || null,
-        customer: row.customer, amount: row.amount, due: row.due,
+        customer: row.customer, amount: row.amount, due: row.due, issue_date: row.issue_date ?? null,
         charge_type: row.charge_type, seller: row.seller, balance_display: row.balance_display,
       });
     }
@@ -104,14 +105,17 @@ export async function POST(request: Request) {
       const batch = rows.slice(i, i + 40).map((row) =>
         d
           .prepare(
-            `INSERT INTO cards(id,title,notes,due,amount,kind,paid,created,document,customer,charge_type,seller,balance_display,customer_id,archived_at,policy_stage)
- VALUES(?,?,'',?,?,'title',0,?,?,?,?,?,?,?,NULL,NULL)
- ON CONFLICT(document) DO UPDATE SET title=excluded.title,due=excluded.due,amount=excluded.amount,kind='title',paid=0,customer=excluded.customer,charge_type=excluded.charge_type,seller=excluded.seller,balance_display=excluded.balance_display,customer_id=COALESCE(cards.customer_id,excluded.customer_id),archived_at=NULL`,
+            `INSERT INTO cards(id,title,notes,due,issue_date,amount,kind,paid,created,document,customer,charge_type,seller,balance_display,customer_id,archived_at,policy_stage)
+ VALUES(?,?,'',?,?,?,'title',0,?,?,?,?,?,?,?,NULL,NULL)
+ ON CONFLICT(document) DO UPDATE SET title=excluded.title,due=excluded.due,
+ issue_date=COALESCE(excluded.issue_date,cards.issue_date),
+ amount=excluded.amount,kind='title',paid=0,customer=excluded.customer,charge_type=excluded.charge_type,seller=excluded.seller,balance_display=excluded.balance_display,customer_id=COALESCE(cards.customer_id,excluded.customer_id),archived_at=NULL`,
           )
           .bind(
             crypto.randomUUID(),
             row.document,
             row.due,
+            row.issue_date ?? null,
             row.amount,
             now,
             row.document,

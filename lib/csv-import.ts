@@ -5,6 +5,7 @@ export type ReceivableImportRow = {
   customer_id: string | null;
   customer_code?: string;
   customer_names?: string[];
+  issue_date?: string | null;
   due: string;
   amount: number;
   balance_display: string;
@@ -191,6 +192,9 @@ export function previewReceivablesCsv(
     balanceIndex = index("Saldo"),
     customerIndex = index("Fantasia"),
     companyIndex = index("Razão Social"),
+    issueIndex = headers.findIndex((name) =>
+      ["emissao", "data de emissao", "data emissao"].includes(name),
+    ),
     dateIndex = index("Vencimento"),
     chargeIndex = index("Tipo cobrança"),
     sellerIndex = index("Vendedor"),
@@ -290,6 +294,7 @@ export function previewReceivablesCsv(
       customer_id: customerId,
       customer_code: code,
       customer_names: candidateNames,
+      issue_date: parseCsvDate(cell(issueIndex)),
       due,
       amount,
       balance_display: rawBalance,
