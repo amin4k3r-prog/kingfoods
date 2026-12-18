@@ -667,6 +667,7 @@ export default function Home({user}:{user:AuthUser}) {
             onKeyDown={e=>{if(e.key==='Enter'&&view==='tasks'){e.preventDefault();focusBoard();}}}
             placeholder="Buscar título, cliente ou CPF/CNPJ"
             aria-keyshortcuts="Control+k Meta+k" aria-label="Buscar título, cliente ou CPF/CNPJ" />
+          <span className="kf-mobile-search" aria-hidden="true">Buscar</span>
           <kbd>Ctrl K</kbd>
         </label>:<span className="kf-context">King Foods</span>}
         <div className="topbar-actions">

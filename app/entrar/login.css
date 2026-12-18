@@ -1,25 +1,255 @@
-.kf-login{color-scheme:dark;font-family:Inter,"Segoe UI",Arial,sans-serif;color:#fff7eb;background:#100e0b;font-synthesis:none}.kf-login *{box-sizing:border-box}.kf-login{margin:0;min-height:100svh;display:flex;flex-direction:column}.kf-login button,.kf-login input{font:inherit}.kf-login button,.kf-login a,.kf-login input{-webkit-tap-highlight-color:transparent}.kf-login button{cursor:pointer}.kf-login a{color:inherit;text-decoration:none}.kf-login svg{fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}.kf-login .backdrop{position:fixed;inset:0;z-index:-1;background-image:linear-gradient(90deg,rgba(5,4,3,.06) 15%,rgba(5,4,3,.18) 47%,rgba(5,4,3,.64) 100%),linear-gradient(0deg,rgba(5,4,3,.85),transparent 24%,transparent 78%,rgba(5,4,3,.55)),url('/king-login-background.webp');background-size:cover;background-position:center}.kf-login .masthead{display:flex;align-items:center;justify-content:space-between;padding:32px 4.2vw;gap:20px}.kf-login .wordmark{display:inline-flex;align-items:center;gap:12px;font-size:18px;letter-spacing:2.8px;font-weight:400}.kf-login .wordmark b{font-weight:750}.kf-login .wordmark svg{width:29px;height:29px;color:#e9bd65;stroke-width:1.8}.kf-login .masthead-label{font-size:10px;letter-spacing:2.7px;color:#d2c7b8}.kf-login main{flex:1;display:flex;align-items:center;justify-content:flex-end;padding:18px 6.4vw 36px}.kf-login .login-card{position:relative;overflow:hidden;width:440px;padding:42px 40px 0;border:1px solid rgba(255,222,163,.24);border-radius:24px;background:linear-gradient(140deg,rgba(57,46,33,.57),rgba(15,14,13,.67));backdrop-filter:blur(22px) saturate(.75);-webkit-backdrop-filter:blur(22px) saturate(.75);box-shadow:0 28px 90px #0008,inset 0 1px 0 #fff1}.kf-login .card-accent{height:2px;background:linear-gradient(90deg,transparent,#eec778,transparent);position:absolute;top:0;left:15%;right:15%}.kf-login .eyebrow{display:flex;align-items:center;gap:9px;font-size:9px;letter-spacing:2px;font-weight:600;color:#e7c181}.kf-login .eyebrow span{width:5px;height:5px;border-radius:50%;background:#e9c176;box-shadow:0 0 12px #e9c17688}.kf-login h1{font-size:42px;line-height:1.1;font-weight:550;letter-spacing:-1.7px;margin:22px 0 15px;min-height:93px}.kf-login h1 span{white-space:pre-line}.kf-login .card-intro p{font-size:14px;line-height:1.7;color:#d3c7b8;margin:0 0 29px}.kf-login .field{margin-top:20px}.kf-login .field label{display:block;font-size:12px;font-weight:600;color:#e6dacb;margin-bottom:9px}.kf-login .input-wrap{display:flex;align-items:center;position:relative;gap:12px;border:1px solid #e4d5b82b;background:#0909094d;border-radius:11px;transition:border-color .2s,box-shadow .2s,background .2s}.kf-login .input-wrap:focus-within{border-color:#e8be70;box-shadow:0 0 0 3px #e8be7018;background:#15120f99}.kf-login .input-wrap>svg{width:19px;height:19px;margin-left:16px;color:#beaf99;flex-shrink:0}.kf-login input{width:100%;min-width:0;height:53px;padding:0 14px 0 0;color:#fff7eb;background:transparent;border:0;outline:none;font-size:14px}.kf-login input::placeholder{color:#a99e90}.kf-login input:autofill{box-shadow:inset 0 0 0 100px #29231d;-webkit-text-fill-color:#fff7eb}.kf-login .password-toggle{display:grid;place-items:center;min-width:44px;height:48px;margin-right:3px;border:0;border-radius:8px;background:transparent;color:#bcad96}.kf-login .password-toggle:hover{color:#f3d28e;background:#fff1}.kf-login .password-toggle svg{width:19px;height:19px}.kf-login .login-error{font-size:12px;line-height:1.5;color:#ffb7a9;margin:14px 0 0}.kf-login .login-error:empty{display:none}.kf-login .submit{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;height:54px;margin-top:27px;padding:0 20px;border:1px solid #ffdb91;border-radius:11px;background:linear-gradient(115deg,#f4d593,#d5a44c);color:#241a0d;font-size:13px;font-weight:750;box-shadow:0 6px 24px #dfa94924;transition:box-shadow .2s,filter .2s}.kf-login .submit:hover{filter:brightness(1.08);box-shadow:0 8px 30px #dfa94942}.kf-login .submit:active{filter:brightness(.95)}.kf-login .submit svg{height:20px;width:20px;stroke-width:1.8}.kf-login .submit:disabled{cursor:wait;opacity:.8}.kf-login .spinner{display:none;width:18px;height:18px;border:2px solid #39270f40;border-top-color:#39270f;border-radius:50%;animation:kf-login-spin .7s linear infinite}.kf-login .is-loading .spinner{display:block}.kf-login .is-loading .arrow{display:none}@keyframes kf-login-spin{to{transform:rotate(360deg)}}.kf-login .secure-note{display:flex;align-items:center;justify-content:center;gap:7px;margin:20px 0 27px;font-size:10px;color:#b9ad9d}.kf-login .secure-note svg{height:14px;width:14px;color:#d1b783}.kf-login .card-footer{display:flex;align-items:center;justify-content:space-between;padding:18px 0;border-top:1px solid #dfc9a51a;color:#b5a58f;font-size:8px;letter-spacing:1.8px}.kf-login .footer-mark{font-size:18px;color:#e7bd73}.kf-login .page-footer{display:flex;align-items:center;justify-content:space-between;padding:12px 4.2vw 25px;font-size:9px;font-weight:500;letter-spacing:1.8px;color:#c1b5a3}.kf-login .page-footer>span:first-child{display:flex;align-items:center;gap:12px}.kf-login .page-footer i{width:18px;height:1px;background:#b39565}.kf-login button:focus-visible,.kf-login a:focus-visible{outline:2px solid #ffdc8c;outline-offset:5px}
-@media(min-width:1600px){main{padding-right:9vw}.kf-login .login-card{width:460px;padding:46px 44px 0}}
-@media(max-width:900px){.backdrop{background-position:37% center}.kf-login .masthead{padding:25px 5vw}.kf-login main{padding:20px 5vw 30px}.kf-login .login-card{width:410px;padding:34px 32px 0}.kf-login .masthead-label{letter-spacing:1.5px}.kf-login .page-footer{padding:12px 5vw 22px;font-size:8px}}
-@media(max-width:600px){.backdrop{background-position:57% center;background-image:linear-gradient(0deg,#0b0908c9,#0b090855),url('/king-login-background.webp')}.kf-login .masthead{padding:24px;justify-content:center}.kf-login .wordmark{font-size:16px}.kf-login .masthead-label{display:none}.kf-login main{justify-content:center;padding:16px 20px 26px}.kf-login .login-card{width:100%;max-width:420px;padding:32px 26px 0;border-radius:21px;background:linear-gradient(140deg,#372b1eaa,#0c0b0bc9);backdrop-filter:blur(17px);-webkit-backdrop-filter:blur(17px)}.kf-login h1{font-size:38px;min-height:84px}.kf-login .card-intro p{font-size:13px}.kf-login .page-footer{justify-content:center;padding:8px 15px 22px;letter-spacing:1px}.kf-login .page-footer>span:last-child{display:none}.kf-login input{font-size:16px}.kf-login .eyebrow{font-size:8px}.kf-login .card-footer{letter-spacing:1.25px}}
-@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+.kf-login {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  overflow-x: clip;
+  width: 100%;
+  min-height: 100svh;
+  margin: 0;
+  color-scheme: dark;
+  font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Arial, sans-serif;
+  font-synthesis: none;
+  line-height: normal;
+  color: #fffaf3;
+  background: #100e0b;
+}
+.kf-login * { box-sizing: border-box }
+.kf-login button, .kf-login input { font: inherit }
+.kf-login button, .kf-login a, .kf-login input { -webkit-tap-highlight-color: transparent }
+.kf-login button { cursor: pointer }
+.kf-login a { color: inherit; text-decoration: none }
+.kf-login svg { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round }
 
-/* Keep the login independent from dashboard themes and generic page elements. */
-.kf-login{position:relative;isolation:isolate;width:100%;min-height:100svh;overflow-x:clip;line-height:normal}
-.kf-login main{width:100%;max-width:none;margin:0}
-.kf-login h1 span{color:inherit}
-.kf-login .field label{margin:0 0 9px}
-.kf-login input{box-shadow:none;margin:0;flex:1;min-height:0}
-.kf-login .password-toggle{padding:0;flex-shrink:0}
-.kf-login .submit{margin-bottom:0}
-.kf-login .page-footer{max-width:none;margin:0;border:0;line-height:1.5}
-.kf-login .card-footer{margin:0;line-height:1.5}
-.kf-login .login-error{background:transparent;border:0;padding:0}
-.kf-login .login-notice{color:#bde5b0;font-size:12px;line-height:1.5;margin:14px 0 0}
-.kf-login .loading-status{color:#cbbda9;font-size:12px;margin-top:14px}
-.kf-login .retry{background:transparent;border:1px solid #dfc9a544;border-radius:8px;color:#f4d593;font-size:12px;padding:8px 12px;margin-top:12px}
-.kf-login .setup-card{margin:8px 0}
-.kf-login .setup-card h1{font-size:36px;min-height:80px}
-.kf-login .setup-card .card-intro p{margin-bottom:20px}
-.kf-login .setup-card .field{margin-top:16px}
-@media(max-width:600px){.kf-login .setup-card h1{font-size:30px;min-height:66px}.kf-login .page-footer{align-items:center}}
+/* Anchor the photo on the left so the entire logo stays visible on desktop. */
+.kf-login .backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background-image:
+    linear-gradient(90deg, #09060310 15%, #0c080633 47%, #08060994),
+    linear-gradient(0deg, #080608ed, transparent 24%, transparent 78%, #080609a6),
+    url('/king-login-background.webp');
+  background-size: cover;
+  background-position: left center;
+}
+.kf-login .masthead { display: flex; align-items: center; justify-content: space-between; padding: 32px 4.2vw; gap: 20px }
+.kf-login .wordmark { display: inline-flex; align-items: center; gap: 12px; font-size: 18px; letter-spacing: 2.8px; font-weight: 400 }
+.kf-login .wordmark b { font-weight: 750 }
+.kf-login .wordmark svg { width: 29px; height: 29px; color: #ffcf78; stroke-width: 1.8 }
+.kf-login .masthead-label { font-size: 10px; letter-spacing: 2.7px; color: #e4dacf }
+.kf-login main {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: flex-end;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 18px 6.4vw 36px;
+}
+
+.kf-login .login-card {
+  --glass-blur: 26px;
+  position: relative;
+  overflow: hidden;
+  width: 440px;
+  padding: 42px 40px 0;
+  border: 1px solid #fff0dc47;
+  border-radius: 34px;
+  corner-shape: superellipse(1.38);
+  background: #241e1d;
+  box-shadow: inset 0 1px 0 #fff9ed5c, inset 1px 0 0 #fff3df17, 0 24px 72px #07040570, 0 4px 16px #07040547;
+}
+@supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  .kf-login .login-card {
+    background: linear-gradient(144deg, #5649419e, #241e20ab 45%, #121317bd 78%, #342a26a8);
+    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(115%);
+    backdrop-filter: blur(var(--glass-blur)) saturate(115%);
+  }
+}
+.kf-login .card-accent {
+  position: absolute;
+  top: 0;
+  left: 4%;
+  right: 22%;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, #fff3d4cf 30%, transparent);
+}
+/* The global dashboard themes set important colors on eyebrows and footers. */
+.kf-login .card-intro .eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 10px;
+  letter-spacing: 1.8px;
+  font-weight: 600;
+  color: #ffda94 !important;
+}
+.kf-login .eyebrow span { width: 6px; height: 6px; border-radius: 50%; background: #ffcf7b; box-shadow: 0 0 12px #ffbf50ac }
+.kf-login h1 { font-size: 42px; line-height: 1.09; font-weight: 600; letter-spacing: -1.7px; margin: 21px 0 14px; min-height: 92px }
+.kf-login h1 span { color: inherit; white-space: pre-line }
+.kf-login .card-intro p { font-size: 15px; line-height: 1.55; color: #eee4de; margin: 0 0 28px }
+.kf-login .field { margin-top: 19px }
+.kf-login .field label { display: block; font-size: 13px; font-weight: 600; color: #fff7ee; margin: 0 0 8px }
+.kf-login .input-wrap {
+  display: flex;
+  align-items: center;
+  position: relative;
+  gap: 12px;
+  border: 1px solid #fff3e452;
+  border-radius: 17px;
+  corner-shape: superellipse(1.35);
+  background: #09090d52;
+  box-shadow: inset 0 2px 6px #0604081c, 0 1px 0 #fff1;
+  transition: border-color .2s, box-shadow .2s, background .2s;
+}
+.kf-login .input-wrap:focus-within { border-color: #fbd385; box-shadow: 0 0 0 3px #ffcf782e; background: #100d1496 }
+.kf-login .input-wrap > svg { width: 19px; height: 19px; margin-left: 16px; color: #e6d9cc; flex-shrink: 0 }
+.kf-login .field .input-wrap input {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  height: 52px;
+  margin: 0;
+  padding: 0 14px 0 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: #fffaf4;
+  caret-color: #ffdc90;
+  box-shadow: none;
+  font-size: 16px;
+}
+.kf-login .input-wrap input::placeholder { color: #d0c6c0; opacity: 1 }
+.kf-login .field .input-wrap input:autofill { box-shadow: inset 0 0 0 100px #29231d; -webkit-text-fill-color: #fff7eb }
+.kf-login .password-toggle {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  min-width: 44px;
+  height: 44px;
+  padding: 0;
+  margin-right: 4px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #dfd4c8;
+}
+.kf-login .password-toggle:hover { color: #ffdc90; background: #fff1 }
+.kf-login .password-toggle svg { width: 19px; height: 19px }
+.kf-login .login-error { font-size: 13px; line-height: 1.5; color: #ffc6bb; margin: 14px 0 0; background: transparent; border: 0; padding: 0 }
+.kf-login .login-error:empty { display: none }
+.kf-login .login-notice { color: #caefbe; font-size: 13px; line-height: 1.5; margin: 14px 0 0 }
+.kf-login .loading-status { color: #e1d8cf; font-size: 13px; margin-top: 14px }
+.kf-login .retry { background: #fff1; border: 1px solid #dfc9a566; border-radius: 99px; color: #ffda94; font-size: 13px; padding: 10px 16px; margin-top: 12px }
+.kf-login .submit {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  height: 54px;
+  margin: 26px 0 0;
+  padding: 0 23px;
+  border: 1px solid #ffdf9b;
+  border-radius: 999px;
+  background: linear-gradient(115deg, #ffe4ac, #f5ca7c 46%, #eab358);
+  color: #2a1907;
+  font-size: 15px;
+  font-weight: 700;
+  box-shadow: inset 0 1px 1px #fff9, inset 0 -2px 4px #a5651d33, 0 6px 22px #f2aa3830;
+  transition: box-shadow .2s, filter .2s;
+}
+.kf-login .submit:enabled:hover { filter: brightness(1.06); box-shadow: inset 0 1px 1px #fffb, 0 8px 30px #dfa94952 }
+.kf-login .submit:enabled:active { filter: brightness(.95) }
+.kf-login .submit svg { height: 20px; width: 20px; stroke-width: 2 }
+.kf-login .submit:disabled { cursor: wait; opacity: .8 }
+.kf-login .spinner { display: none; width: 18px; height: 18px; border: 2px solid #39270f40; border-top-color: #39270f; border-radius: 50%; animation: kf-login-spin .7s linear infinite }
+.kf-login .is-loading .spinner { display: block }
+@keyframes kf-login-spin { to { transform: rotate(360deg) } }
+.kf-login .secure-note { display: flex; align-items: center; justify-content: center; gap: 7px; margin: 19px 0 25px; font-size: 12px; color: #e1d8cf }
+.kf-login .secure-note svg { height: 16px; width: 16px; color: #ffda94; flex-shrink: 0 }
+.kf-login .card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0;
+  padding: 17px 0;
+  border-top: 1px solid #fff5e829;
+  color: #d8cec4 !important;
+  font-size: 9px;
+  line-height: 1.5;
+  letter-spacing: 1.65px;
+}
+.kf-login .footer-mark { font-size: 18px; color: #ffda94 }
+.kf-login .page-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  max-width: none;
+  margin: 0;
+  padding: 12px 4.2vw 25px;
+  border: 0;
+  line-height: 1.5;
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 1.8px;
+  color: #e0d6ca !important;
+}
+.kf-login .page-footer > span:first-child { display: flex; align-items: center; gap: 12px }
+.kf-login .page-footer i { width: 18px; height: 1px; background: #dcb779 }
+.kf-login button:focus-visible, .kf-login a:focus-visible { outline: 2px solid #ffdc8c; outline-offset: 4px }
+.kf-login .password-toggle:focus-visible { outline-offset: -2px }
+.kf-login .setup-card { margin: 8px 0 }
+.kf-login .setup-card h1 { font-size: 36px; min-height: 80px }
+.kf-login .setup-card .card-intro p { margin-bottom: 20px }
+.kf-login .setup-card .field { margin-top: 16px }
+
+@media (min-width: 1600px) {
+  .kf-login main { padding-right: 9vw }
+  .kf-login .login-card { width: 460px; padding: 46px 44px 0 }
+}
+@media (max-width: 900px) {
+  .kf-login .backdrop { background-position: 58% center }
+  .kf-login .masthead { padding: 25px 5vw }
+  .kf-login main { padding: 20px 5vw 30px }
+  .kf-login .login-card { width: 410px; padding: 34px 32px 0 }
+  .kf-login .masthead-label { letter-spacing: 1.5px }
+  .kf-login .page-footer { padding: 12px 5vw 22px; font-size: 9px }
+}
+@media (max-width: 600px) {
+  .kf-login .backdrop { background-image: linear-gradient(0deg, #0b0908bd, #0b09083d 50%, #0b090876), url('/king-login-background.webp') }
+  .kf-login .masthead { padding: 24px; justify-content: center }
+  .kf-login .wordmark { font-size: 16px }
+  .kf-login .masthead-label, .kf-login .page-footer > span:last-child { display: none }
+  .kf-login main { justify-content: center; padding: 16px 5vw 26px }
+  .kf-login .login-card { --glass-blur: 20px; width: 100%; max-width: 420px; padding: 32px clamp(18px, 6vw, 26px) 0; border-radius: 30px }
+  .kf-login h1 { font-size: 38px; min-height: 84px }
+  .kf-login .setup-card h1 { font-size: 30px; min-height: 66px }
+  .kf-login .card-intro p { font-size: 14px }
+  .kf-login .card-intro .eyebrow { font-size: 9px }
+  .kf-login .card-footer { letter-spacing: 1.1px }
+  .kf-login .page-footer { justify-content: center; padding: 8px 15px 22px; letter-spacing: 1px }
+}
+@media (max-height: 800px) {
+  .kf-login .masthead { padding-block: 16px }
+  .kf-login main { padding-block: 8px 16px }
+  .kf-login .login-card { padding-top: 26px }
+  .kf-login h1 { margin-block: 14px 10px }
+  .kf-login .card-intro p { margin-bottom: 20px }
+  .kf-login .field { margin-top: 15px }
+  .kf-login .submit { margin-top: 20px }
+  .kf-login .secure-note { margin-block: 16px 18px }
+  .kf-login .card-footer { padding-block: 12px }
+  .kf-login .page-footer { padding-block: 5px 14px }
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+  .kf-login .login-card { background: #1c1919; -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none }
+  .kf-login .input-wrap { background: #100e0e; border-color: #d2c7b8 }
+  .kf-login .input-wrap:focus-within { outline: 2px solid #ffdc8c; outline-offset: 2px }
+}
+@media (prefers-reduced-motion: reduce) {
+  .kf-login *, .kf-login *::before, .kf-login *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important }
+}

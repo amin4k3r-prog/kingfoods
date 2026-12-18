@@ -1,0 +1,176 @@
+/* Shared by the dashboard and its portalled dialogs. Solid surfaces remain
+   available for scrolling tables, form controls and accessibility settings. */
+:root {
+  --kf-bg: #e5ebf4;
+  --kf-paper: #fcfdff;
+  --kf-soft: #eef2f8;
+  --kf-ink: #162033;
+  --kf-muted: #46566d;
+  --kf-line: #27467224;
+  --kf-focus: #875509;
+  --kf-gold: #a96b09;
+  --kf-blue: #185aa9;
+  --kf-red: #b01432;
+  --kf-green: #087052;
+  --kf-glass: linear-gradient(125deg, #ffffffb8, #ffffff70 62%, #ffffff8a);
+  --kf-chrome: linear-gradient(125deg, #ffffffbd, #ffffff7a);
+  --kf-control: #ffffff85;
+  --kf-active: #ffffffe0;
+  --kf-rim: #ffffffd6;
+  --kf-edge: inset 0 1px 0 #ffffffb3, inset 0 -1px 0 #1f437509;
+  --kf-shadow: 0 8px 26px -8px #223d681a, 0 2px 5px #223d6808;
+  --kf-lift: 0 2px 6px #223d6814, 0 0 0 1px #2642710c;
+  --kf-total: linear-gradient(125deg, #fffbefdb, #ffddb478);
+  --kf-popup: #f9fbffdd;
+  --kf-blur: blur(24px) saturate(145%);
+  --kf-sky:
+    radial-gradient(ellipse 90% 115% at 1% -26%, #fff6e3 22%, #ffe0b78f 44%, transparent 69%),
+    radial-gradient(ellipse 80% 110% at 109% 4%, #ffc4af99, transparent 58%),
+    radial-gradient(ellipse 106% 117% at 93% 129%, #bcdcee 35%, #daf3ff 60%, #f2faff 60.3%, transparent 72%),
+    radial-gradient(ellipse 95% 105% at 0% 107%, #c8d2ed 35%, #e7f0ff 66%, #ffffffa1 66.3%, transparent 83%),
+    linear-gradient(130deg, #f6f0ef, #bcd1f5 50%, #ece4fb);
+}
+html.dark {
+  --kf-bg: #0d1420;
+  --kf-paper: #1a2331;
+  --kf-soft: #253044;
+  --kf-ink: #f7f9ff;
+  --kf-muted: #c1cede;
+  --kf-line: #d4e4ff26;
+  --kf-focus: #ffda8a;
+  --kf-gold: #ffcc77;
+  --kf-blue: #99ceff;
+  --kf-red: #ff969f;
+  --kf-green: #7be4bb;
+  --kf-glass: linear-gradient(125deg, #ffffff14, #ffffff06 62%, #ffffff0e), #10172563;
+  --kf-chrome: linear-gradient(125deg, #ffffff19, #ffffff05), #0f1728a8;
+  --kf-control: #e5efff10;
+  --kf-active: #ddeaff29;
+  --kf-rim: #d8e6ff29;
+  --kf-edge: inset 0 1px 0 #ffffff18, inset 0 -1px 0 #ffffff04;
+  --kf-shadow: 0 10px 26px -8px #0003, 0 2px 5px #0001;
+  --kf-lift: 0 2px 6px #0002, 0 0 0 1px #f3f7ff0c;
+  --kf-total: linear-gradient(125deg, #edb85b3d, #a66b3326), #1a151382;
+  --kf-popup: #161e2ce0;
+  --kf-sky:
+    radial-gradient(ellipse 83% 105% at 3% -19%, #85532f 3%, #5f3b2985 40%, transparent 68%),
+    radial-gradient(ellipse 75% 90% at 110% 3%, #913f4bba, transparent 64%),
+    radial-gradient(ellipse 110% 118% at 98% 130%, #0d1827 42%, #193d55 59%, #375e787a 59.3%, transparent 72%),
+    radial-gradient(ellipse 98% 105% at -6% 108%, #0c1320 40%, #23364f 67%, #536a8966 67.3%, transparent 82%),
+    linear-gradient(130deg, #100f13, #243959 50%, #161729);
+}
+
+/* Keep the fixed navigation outside of any filtering or transformed layer. */
+.kf-shell {position:relative;isolation:isolate}
+.kf-shell::before {
+  content:"";
+  position:fixed;inset:0;z-index:-1;pointer-events:none;
+  background:var(--kf-sky);
+}
+.kf-top, .kf-nav, .kf-panel {
+  corner-shape:superellipse(1.3);
+  -webkit-backdrop-filter:var(--kf-blur);
+  backdrop-filter:var(--kf-blur);
+}
+html .kf-shell :is(.customer-card,.analysis-card,.settings-panel,.resolved-grid .card) {
+  background:var(--kf-glass)!important;
+  border:1px solid var(--kf-rim)!important;
+  border-radius:var(--kf-radius);
+  box-shadow:var(--kf-edge),var(--kf-shadow);
+}
+html .kf-shell .customer-card:hover {
+  border-color:var(--kf-focus)!important;
+  box-shadow:var(--kf-edge),0 8px 28px #121c3626;
+}
+.kf-shell .customer-card > .customer-photo-placeholder {
+  background:linear-gradient(120deg,var(--kf-control),transparent);
+  border-bottom:1px solid var(--kf-line);
+}
+.kf-shell :is(.analysis-heading > span,.analysis-alert,.analysis-state.state-overdue) {color:var(--kf-red)}
+.kf-shell .analysis-state.state-current {color:var(--kf-green)}
+.kf-shell .analysis-state:is(.state-soon,.state-pending_first) {color:var(--kf-focus)}
+.kf-shell .resolved-heading p {color:var(--kf-muted)}
+html .kf-shell :is(.customer-search,.customer-wallet-toolbar select,.analysis-filter select,.settings-users button,
+  .global-search,.icon-button,.secondary-button) {
+  border-radius:999px;
+  background:var(--kf-control)!important;
+  border-color:var(--kf-rim)!important;
+  color:var(--kf-ink)!important;
+  box-shadow:var(--kf-edge),var(--kf-lift);
+}
+html .kf-shell :is(.icon-button,.secondary-button,.settings-users button):hover:not(:disabled) {
+  background:var(--kf-active)!important;
+}
+html .kf-shell .settings-panel input, html .editor :is(input:not([type=file],[type=checkbox],[type=radio]),textarea,.form-row label>[data-slot]) {
+  background:var(--kf-control);
+  color:var(--kf-ink);
+  border-color:var(--kf-line);
+  border-radius:14px;
+}
+html .kf-shell .settings-panel label, html .editor :is(.csv-upload,.upload) {color:var(--kf-ink)}
+html .editor :is(.csv-upload,.upload) {
+  background:var(--kf-control);
+  border-color:var(--kf-muted);
+  border-radius:15px;
+}
+html .editor :is(input,textarea)::placeholder, html .kf-shell .customer-search input::placeholder {color:var(--kf-muted)}
+html .editor :is(input:not([type=file]),textarea):focus-visible, html .editor :is(.csv-upload,.upload):focus-within {
+  outline:2px solid var(--kf-focus);
+  outline-offset:2px;
+}
+html .kf-shell .primary, .seller-report-dialog button.sr-download:not(:disabled) {
+  border-radius:999px;
+  background:linear-gradient(165deg,#dc303b,#b80e22)!important;
+  border:1px solid #ee4b56;
+  box-shadow:inset 0 1px 0 #ffffff36,0 4px 12px #af112528!important;
+  color:white!important;
+}
+html .kf-shell .primary:hover:not(:disabled), .seller-report-dialog .sr-download:hover:not(:disabled) {
+  filter:brightness(1.08);
+}
+.kf-shell select option {background:var(--kf-paper);color:var(--kf-ink)}
+html :is([data-slot="dialog-overlay"],[data-slot="alert-dialog-overlay"]) {
+  background:#060e1d66;
+  -webkit-backdrop-filter:blur(8px);
+  backdrop-filter:blur(8px);
+}
+html body :is([data-slot="dialog-content"],[data-slot="alert-dialog-content"],[data-slot="select-content"],[data-slot="dropdown-menu-content"]) {
+  --muted-foreground:var(--kf-muted);
+  --foreground:var(--kf-ink);
+  --card:var(--kf-paper);
+  background:var(--kf-popup)!important;
+  border-color:var(--kf-rim)!important;
+  box-shadow:var(--kf-edge),0 24px 88px #080c1745,0 4px 16px #080c1712;
+  -webkit-backdrop-filter:var(--kf-blur);
+  backdrop-filter:var(--kf-blur);
+}
+.seller-report-dialog :is(.sr-scope,.sr-format > div,.sr-field,.sr-scope button,.sr-format button,.sr-download,[data-slot="dialog-close"]) {
+  border-radius:999px;
+}
+.seller-report-dialog :is(.sr-scope,.sr-format > div) {background:var(--kf-line)}
+.seller-report-dialog .sr-field {background:var(--kf-control);border-color:var(--kf-line)}
+.seller-report-dialog .sr-list {background:var(--kf-control);border-color:var(--kf-line)}
+@media (min-width: 641px) {
+  html body :is([data-slot="dialog-content"],[data-slot="alert-dialog-content"]) {border-radius:26px!important}
+}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {
+  html:root {--kf-chrome:var(--kf-paper);--kf-glass:var(--kf-paper);--kf-popup:var(--kf-paper)}
+}
+@media (prefers-reduced-transparency:reduce), (prefers-contrast:more), (forced-colors:active) {
+  html:root {
+    --kf-sky:none;
+    --kf-blur:none;
+    --kf-chrome:var(--kf-paper);
+    --kf-glass:var(--kf-paper);
+    --kf-control:var(--kf-paper);
+    --kf-total:var(--kf-soft);
+    --kf-active:var(--kf-soft);
+    --kf-popup:var(--kf-paper);
+    --kf-rim:var(--kf-line);
+  }
+  html :is([data-slot="dialog-overlay"],[data-slot="alert-dialog-overlay"]) {
+    -webkit-backdrop-filter:none;
+    backdrop-filter:none;
+    background:#060e1db3;
+  }
+}
