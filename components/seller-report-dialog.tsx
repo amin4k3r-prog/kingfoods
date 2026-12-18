@@ -1,100 +1,282 @@
 'use client';
-import {useEffect,useMemo,useState} from 'react';
-import {FileDown} from 'lucide-react';
-import {Dialog,DialogContent,DialogTitle,DialogDescription} from '@/components/ui/dialog';
-import {readApiResponse} from '@/lib/api-response';
-import {filterSellerTitles,groupCustomerTitles,selectedSellerTitles,verifyCustomerSelection,prepareSellerTitles,groupSellerTitles,reportDay,reportDate,reportMoney,daysLabel,type SellerTitle} from '@/lib/seller-report';
 
-export function SellerReportDialog(){
- const [open,setOpen]=useState(false),[rows,setRows]=useState<SellerTitle[]>([]),[seller,setSeller]=useState(''),[selected,setSelected]=useState<Set<string>>(new Set()),[loading,setLoading]=useState(false),[generating,setGenerating]=useState(false),[error,setError]=useState('');
- const [day,setDay]=useState(reportDay);
- function openReport(){
-  setLoading(true);
-  setRows([]);
-  setSeller('');
-  setError('');
-  setSelected(new Set());
-  setDay(reportDay());
-  setOpen(true);
- }
- useEffect(()=>{if(!open)return;const controller=new AbortController();
-  fetch('/api/seller-report',{cache:'no-store',signal:controller.signal}).then(readApiResponse<{rows:SellerTitle[]}>).then(data=>{if(controller.signal.aborted)return;setRows(data.rows);}).catch(e=>{if(!controller.signal.aborted)setError(e.message);}).finally(()=>{if(!controller.signal.aborted)setLoading(false);});
-  return()=>controller.abort();
- },[open]);
- const titles=useMemo(()=>prepareSellerTitles(rows,day),[rows,day]);
- const groups=useMemo(()=>groupSellerTitles(titles),[titles]);
- const visible=filterSellerTitles(titles,seller);
- const chosen=selectedSellerTitles(titles,selected);
- const pdfCount=groupCustomerTitles(chosen).size;
- const batch=pdfCount>1;
- function selectVisible(add:boolean){
-  setSelected(current=>{
-    const next=new Set(current);
-    for(const row of visible){
-      if(add) next.add(row.id);
-      else next.delete(row.id);
-    }
-    return next;
-  });
- }
- function toggle(id:string){setSelected(current=>{const next=new Set(current);if(next.has(id))next.delete(id);else next.add(id);return next;});}
- async function generate(){setGenerating(true);setError('');try{
-  const response=await fetch('/api/seller-report',{cache:'no-store'});
-  const data=await readApiResponse<{rows:SellerTitle[]}>(response);
-  const issued=new Date(),currentDay=reportDay(issued);
-  const fresh=prepareSellerTitles(data.rows,currentDay);
-  const available=selectedSellerTitles(fresh,selected);
-  setRows(data.rows);
-  setDay(currentDay);
-  if(seller && !fresh.some(row=>row.sellerLabel===seller))setSeller('');
-  if(available.length!==selected.size){
-    setSelected(new Set(available.map(row=>row.id)));
-    throw new Error('Alguns títulos saíram da seleção porque já não estão vencidos e em aberto. Confira os totais antes de exportar.');
+import {useEffect, useMemo, useState} from 'react';
+import {
+  ArrowDown, CheckCheck, ChevronDown, CircleAlert, Download, FileChartColumn,
+  FileDown, Files, FileText, Inbox, LoaderCircle, Search, UserRound, X,
+} from 'lucide-react';
+import {Dialog, DialogContent, DialogDescription, DialogTitle} from '@/components/ui/dialog';
+import {readApiResponse} from '@/lib/api-response';
+import {
+  daysLabel, filterSellerTitles, groupCustomerTitles, groupSellerTitles, prepareSellerTitles,
+  reportDate, reportDay, reportMoney, selectedSellerTitles, verifyCustomerSelection,
+  type ReportFormat, type ReportScope, type ReportTitle, type SellerTitle,
+} from '@/lib/seller-report';
+import './seller-report.css';
+
+async function fetchOpenTitles(signal?: AbortSignal) {
+  const response = await fetch('/api/seller-report?scope=open', {cache:'no-store', signal});
+  const {rows} = await readApiResponse<{rows: SellerTitle[]}>(response);
+  const issued = new Date();
+  return {issued, titles:prepareSellerTitles(rows, reportDay(issued), 'open')};
+}
+
+function titleCount(count: number) {
+  return count === 1 ? '1 título' : `${count} títulos`;
+}
+
+const total = (titles: ReportTitle[]) => reportMoney(titles.reduce((sum, row) => sum + row.amount, 0));
+
+function TitleList({rows, selected, toggle, busy}: {
+  rows: ReportTitle[];
+  selected: ReadonlySet<string>;
+  toggle: (id:string) => void;
+  busy: boolean;
+}) {
+  const [limit, setLimit] = useState(100);
+  return <div className="sr-list" tabIndex={0} role="region" aria-label="Títulos disponíveis">
+    <table>
+      <thead><tr>
+        <th scope="col"><span className="sr-only">Marcar</span></th>
+        <th scope="col">Cliente</th>
+        <th scope="col">Título</th>
+        <th scope="col">Vendedor</th>
+        <th scope="col" aria-sort="descending">Vencimento <ArrowDown size={13}/></th>
+        <th scope="col">Situação</th>
+        <th scope="col">Valor</th>
+      </tr></thead>
+      <tbody>{rows.slice(0,limit).map(row => {
+        const checked = selected.has(row.id);
+        const doc = row.document || row.title;
+        const tone = row.days ? `late-${row.level}` : row.status === 'Vence hoje' ? 'today' : 'future';
+        return <tr key={row.id} data-checked={checked} onClick={event => {
+          if (!busy && !(event.target instanceof HTMLInputElement) && !window.getSelection()?.toString()) toggle(row.id);
+        }}>
+          <td className="sr-tick"><input type="checkbox" aria-label={`Selecionar título ${doc}`}
+            checked={checked} disabled={busy} onChange={() => toggle(row.id)}/></td>
+          <td className="sr-client"><strong>{row.clientLabel}</strong>
+            <small>{!row.customer_id ? 'Sem cadastro vinculado' : row.customer_code && `Cód. ${row.customer_code}`}</small>
+          </td>
+          <td className="sr-document"><span className="sr-mobile">Título </span>{doc}</td>
+          <td className="sr-seller">{row.sellerLabel}</td>
+          <td className="sr-date"><span className="sr-mobile">Venc. </span>{reportDate(row.due)}</td>
+          <td className="sr-state"><span data-tone={tone}>{row.days ? `${daysLabel(row.days)} em atraso` : row.status}</span></td>
+          <td className="sr-amount">{reportMoney(row.amount)}</td>
+        </tr>;
+      })}</tbody>
+    </table>
+    {rows.length > limit && <button type="button" className="sr-more" onClick={() => setLimit(limit+100)}>
+      Mostrar mais {titleCount(Math.min(100,rows.length-limit))}
+    </button>}
+  </div>;
+}
+
+export function SellerReportDialog() {
+  const [open,setOpen] = useState(false);
+  const [titles,setTitles] = useState<ReportTitle[]>([]);
+  const [seller,setSeller] = useState('');
+  const [search,setSearch] = useState('');
+  const [scope,setScope] = useState<ReportScope>('overdue');
+  const [format,setFormat] = useState<ReportFormat>('customer');
+  const [selected,setSelected] = useState<Set<string>>(new Set());
+  const [loading,setLoading] = useState(false);
+  const [generating,setGenerating] = useState(false);
+  const [error,setError] = useState('');
+
+  function clearFilters() {
+    setSeller('');
+    setSearch('');
   }
-  try{
-    verifyCustomerSelection(chosen,available);
-  }catch(error){
+
+  function openReport() {
+    setLoading(true);
+    setTitles([]);
+    clearFilters();
+    setScope('overdue');
+    setFormat('customer');
+    setError('');
     setSelected(new Set());
-    throw error;
+    setOpen(true);
   }
-  const {buildSellerDownload,loadSellerLogo}=await import('@/lib/seller-report');
-  const file=await buildSellerDownload(available,issued,await loadSellerLogo());
-  const url=URL.createObjectURL(new Blob([file.bytes as BlobPart],{type:file.type}));
-  const anchor=document.createElement('a');
-  anchor.href=url;
-  anchor.download=file.name;
-  document.body.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
-  setTimeout(()=>URL.revokeObjectURL(url),60000);
- }catch(e){setError((e as Error).message||'Não foi possível gerar o PDF.');}finally{setGenerating(false);}}
- return <><button type="button" className="secondary-button" onClick={openReport}><FileDown size={17}/> Emitir relatório de cobrança</button>
- <Dialog open={open} onOpenChange={value=>{if(!generating)setOpen(value);}}><DialogContent className="seller-report-dialog">
-  <DialogTitle>Emitir relatório de cobrança</DialogTitle><DialogDescription>Marque os títulos vencidos na lista. Para um cliente, você recebe um PDF. Para vários, um ZIP com um PDF por cliente. Títulos sem cadastro vinculado geram PDFs individuais.</DialogDescription>
-  {loading?<p role="status">Carregando títulos vencidos…</p>:<>
-   <label>Vendedor
-    <select value={seller} disabled={generating} onChange={e=>setSeller(e.target.value)}>
-      <option value="">TODOS · {titles.length} títulos · {chosen.length} selecionados</option>
-      {groups.map(([name,list])=><option key={name} value={name}>{name} · {list.length} títulos · {list.filter(row=>selected.has(row.id)).length} selecionados</option>)}
-    </select>
-   </label>
-   <div className="seller-report-actions">
-    <button type="button" className="secondary-button" disabled={!visible.length||generating} onClick={()=>selectVisible(true)}>Selecionar todos</button>
-    <button type="button" className="secondary-button" disabled={!visible.some(row=>selected.has(row.id))||generating} onClick={()=>selectVisible(false)}>Limpar seleção</button>
-    <small>{seller?'As ações afetam só o vendedor exibido. A seleção dos demais é preservada.':'As ações afetam os títulos de todos os vendedores.'}</small>
-   </div>
-   <div className="seller-report-legend"><span className="report-age report-age-0">1–4 dias</span><span className="report-age report-age-1">5–14 dias</span><span className="report-age report-age-2">15–29 dias</span><span className="report-age report-age-3">30+ dias</span><small>Dias de atraso desde o vencimento.</small></div>
-   <div className="seller-report-table"><table><thead><tr>{['Selecionar','Título','Código do cliente','Cliente / Razão Social','Vencimento','Dias em Aberto','Valor','Status','Vendedor'].map(label=><th key={label} scope="col">{label}</th>)}</tr></thead><tbody>{visible.map(row=><tr key={row.id}><td><input type="checkbox" aria-label={`Selecionar título ${row.document||row.title}`} checked={selected.has(row.id)} disabled={generating} onChange={()=>toggle(row.id)}/></td><td>{row.document||row.title}</td><td>{row.customer_code||'—'}</td><td>{row.clientLabel}{!row.customer_id&&<small className="seller-report-unlinked">Sem cadastro vinculado</small>}</td><td>{reportDate(row.due)}</td><td><span className={`report-age report-age-${row.level}`}>{daysLabel(row.days)}</span></td><td className="seller-report-value">{reportMoney(row.amount)}</td><td>{row.status}</td><td>{row.sellerLabel}</td></tr>)}</tbody></table>{!visible.length&&<p>Nenhum título vencido para este filtro.</p>}</div>
-  </>}
-  {error&&<p role="alert" className="error">{error}</p>}
-  <div className="seller-report-footer">
-    <div aria-live="polite">
-      {chosen.length>0?<>
-        <strong>{batch?`${pdfCount} PDFs separados`:chosen[0].clientLabel}</strong>
-        <small>{chosen.length===1?'1 título selecionado':`${chosen.length} títulos selecionados`} · Total: {reportMoney(chosen.reduce((sum,row)=>sum+row.amount,0))}</small>
-      </>:<small>Nenhum título selecionado</small>}
-    </div>
-    <button type="button" className="primary" disabled={loading||generating||!chosen.length} onClick={()=>void generate()}><FileDown size={17}/>{generating?'Gerando…':batch?'Baixar ZIP':'Gerar PDF'}</button>
-  </div>
- </DialogContent></Dialog></>;
+
+  useEffect(() => {
+    if (!open) return;
+    const controller = new AbortController();
+    fetchOpenTitles(controller.signal)
+      .then(data => {if (!controller.signal.aborted) setTitles(data.titles);})
+      .catch(e => {if (!controller.signal.aborted) setError(e.message);})
+      .finally(() => {if (!controller.signal.aborted) setLoading(false);});
+    return () => controller.abort();
+  }, [open]);
+
+  const overdue = useMemo(() => titles.filter(row => row.days > 0),[titles]);
+  const scoped = scope === 'open' ? titles : overdue;
+  const sellers = useMemo(() => groupSellerTitles(scoped),[scoped]);
+  const visible = useMemo(() => filterSellerTitles(scoped,seller,search),[scoped,seller,search]);
+  const chosen = useMemo(() => selectedSellerTitles(scoped,selected),[scoped,selected]);
+  const groupCount = groupCustomerTitles(chosen).size;
+  const marked = visible.filter(row => selected.has(row.id)).length;
+  const hidden = chosen.length - marked;
+  const consolidated = format === 'consolidated';
+  const isZip = !consolidated && groupCount > 1;
+  const busy = loading || generating;
+  const filtered = !!(seller || search.trim());
+
+  function changeScope(next: ReportScope) {
+    if (scope === next) return;
+    setScope(next);
+    if (next === 'overdue') {
+      setSelected(new Set(overdue.filter(row => selected.has(row.id)).map(row => row.id)));
+      if (!overdue.some(row => row.sellerLabel === seller)) setSeller('');
+    }
+  }
+
+  function mark(ids: string[], add: boolean) {
+    setSelected(current => {
+      const next = new Set(current);
+      for (const id of ids) {
+        if (add) next.add(id);
+        else next.delete(id);
+      }
+      return next;
+    });
+  }
+
+  async function generate() {
+    if (busy || !chosen.length) return;
+    setGenerating(true);
+    setError('');
+    try {
+      const {issued,titles:fresh} = await fetchOpenTitles();
+      const eligible = scope === 'open' ? fresh : fresh.filter(row => row.days > 0);
+      const available = selectedSellerTitles(eligible,selected);
+      setTitles(fresh);
+      if (seller && !eligible.some(row => row.sellerLabel === seller)) setSeller('');
+      const current = new Map(available.map(row => [row.id,row]));
+      try {
+        verifyCustomerSelection(chosen.filter(row => current.has(row.id)),available);
+      } catch (e) {
+        setSelected(new Set());
+        throw e;
+      }
+      if (available.length !== chosen.length) {
+        setSelected(new Set(current.keys()));
+        throw new Error('Alguns títulos saíram da seleção. Confira os totais antes de exportar.');
+      }
+      if (chosen.some(row => row.amount !== current.get(row.id)?.amount || row.due !== current.get(row.id)?.due)) {
+        throw new Error('Há valores ou vencimentos atualizados. Confira a seleção antes de exportar.');
+      }
+      const {buildSellerDownload,loadSellerLogo} = await import('@/lib/seller-report');
+      const file = await buildSellerDownload(available,issued,await loadSellerLogo(),format,scope);
+      const url = URL.createObjectURL(new Blob([file.bytes as BlobPart],{type:file.type}));
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = file.name;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      setTimeout(() => URL.revokeObjectURL(url),60000);
+    } catch (e) {
+      setError((e as Error).message || 'Não foi possível gerar o relatório.');
+    } finally {
+      setGenerating(false);
+    }
+  }
+
+  return <>
+    <button type="button" className="secondary-button" onClick={openReport}>
+      <FileDown size={17}/> Emitir relatório de cobrança
+    </button>
+    <Dialog open={open} onOpenChange={value => {if (!generating) setOpen(value);}}>
+      <DialogContent className="seller-report-dialog">
+        <div className="sr-head">
+          <span className="sr-emblem"><FileChartColumn size={23} aria-hidden="true"/></span>
+          <div>
+            <DialogTitle>Emitir relatório de cobrança</DialogTitle>
+            <DialogDescription>Marque os títulos e escolha como baixar o relatório.</DialogDescription>
+          </div>
+        </div>
+
+        <div className="sr-body">
+          <div className="sr-filters">
+            <div className="sr-scope" role="group" aria-label="Situação dos títulos">
+              <button type="button" disabled={busy} aria-pressed={scope==='overdue'} onClick={() => changeScope('overdue')}>
+                Vencidos <span>{overdue.length}</span>
+              </button>
+              <button type="button" disabled={busy} aria-pressed={scope==='open'} onClick={() => changeScope('open')}>
+                Todos em aberto <span>{titles.length}</span>
+              </button>
+            </div>
+            <label className="sr-field sr-search">
+              <Search size={16}/>
+              <input type="search" aria-label="Buscar cliente, código ou título" placeholder="Cliente, código ou título"
+                value={search} disabled={busy} onChange={e => setSearch(e.target.value)}/>
+              <span aria-hidden="true">Buscar</span>
+            </label>
+            <label className="sr-field sr-filter">
+              <UserRound size={16}/>
+              <select aria-label="Vendedor" value={seller} disabled={busy} onChange={e => setSeller(e.target.value)}>
+                <option value="">Todos os vendedores</option>
+                {sellers.map(([name,list]) => <option key={name} value={name}>{name} · {list.length}</option>)}
+              </select>
+              <ChevronDown size={15}/>
+            </label>
+          </div>
+
+          <div className="sr-actions">
+            <div className="sr-results">
+              <strong>{titleCount(visible.length)}</strong>
+              <span>{total(visible)}</span>
+              {filtered && <button type="button" onClick={clearFilters} disabled={busy}><X size={13}/> Limpar filtros</button>}
+            </div>
+            <div className="sr-bulk">
+              <button type="button" disabled={busy || marked===visible.length} onClick={() => mark(visible.map(row => row.id),true)}>
+                <CheckCheck size={16}/>{filtered ? 'Selecionar filtrados' : 'Selecionar todos'}
+              </button>
+              <button type="button" disabled={busy || !marked} onClick={() => mark(visible.map(row => row.id),false)}>
+                {filtered ? 'Desmarcar filtrados' : 'Limpar seleção'}
+              </button>
+            </div>
+          </div>
+
+          {loading ? <div className="sr-empty" role="status"><LoaderCircle className="sr-spin"/>Carregando títulos…</div>
+            : visible.length ? <TitleList key={JSON.stringify([scope,seller,search])} rows={visible} selected={selected}
+                busy={busy} toggle={id => mark([id],!selected.has(id))}/>
+            : <div className="sr-empty" role="status"><Inbox size={30}/>
+                {filtered ? 'Nenhum título encontrado para estes filtros.' : scope==='overdue' ? 'Nenhum título vencido.' : 'Nenhum título em aberto.'}
+                {filtered && <button type="button" disabled={busy} onClick={clearFilters}>Limpar filtros</button>}
+                {!filtered && scope==='overdue' && titles.length>0 &&
+                  <button type="button" disabled={busy} onClick={() => changeScope('open')}>Ver todos em aberto</button>}
+              </div>}
+        </div>
+
+        {error && <div role="alert" className="sr-warning"><CircleAlert size={16}/>{error}
+          <button type="button" aria-label="Dispensar aviso" onClick={() => setError('')}><X size={16}/></button>
+        </div>}
+        <div className="seller-report-footer">
+          <div className="sr-format">
+            <div role="group" aria-label="Formato do relatório">
+              <button type="button" disabled={busy} aria-pressed={!consolidated} onClick={() => setFormat('customer')}>
+                <Files size={16}/>Por cliente
+              </button>
+              <button type="button" disabled={busy} aria-pressed={consolidated} onClick={() => setFormat('consolidated')}>
+                <FileText size={16}/>PDF único
+              </button>
+            </div>
+            <small>{consolidated ? 'Uso interno · reúne os títulos marcados.' :
+              isZip ? `${groupCount} PDFs separados em um arquivo ZIP.` : 'Um PDF por cliente. Vários PDFs em ZIP.'}</small>
+          </div>
+          <div className="sr-total" aria-live="polite">
+            <span>{chosen.length ? `${titleCount(chosen.length)} ${chosen.length===1?'selecionado':'selecionados'}` : 'Nenhum título selecionado'}</span>
+            <strong>{total(chosen)}</strong>
+            {hidden>0 && <button type="button" disabled={busy} onClick={clearFilters}>{hidden} fora do filtro · Ver todos</button>}
+          </div>
+          <button type="button" className="sr-download" disabled={busy || !chosen.length} onClick={() => void generate()}>
+            {generating ? <><LoaderCircle size={18} className="sr-spin"/>Gerando…</> :
+              <><Download size={18}/>{consolidated ? 'Baixar PDF único' : isZip ? 'Baixar ZIP' : 'Gerar PDF'}</>}
+          </button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  </>;
 }
