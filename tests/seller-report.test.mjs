@@ -1,6 +1,6 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';
 import {unzipSync} from 'fflate';
-import {buildSellerDownload,filterSellerTitles,selectedSellerTitles,verifyCustomerSelection,prepareSellerTitles,buildSellerPdf,reportDay,groupSellerTitles} from '../lib/seller-report.ts';
+import {buildSellerDownload,filterSellerTitles,selectedSellerTitles,verifyCustomerSelection,prepareSellerTitles,buildSellerPdf,reportDay,reportIssueDate,groupSellerTitles} from '../lib/seller-report.ts';
 const row=(id,due,seller='Vendedor Teste')=>({id,document:id,title:id,customer_id:'c',customer:'Cliente Teste',due,amount:10000,seller,customer_code:'123',customer_name:'Cliente Teste',customer_seller:null});
 const rows=[row('HOJE','2026-10-02'),row('FUTURO','2026-10-03'),row('RECENTE','2026-10-01'),row('ANTIGO','2026-09-01')];
 test('only strictly overdue titles enter selection and totals',()=>{const r=prepareSellerTitles(rows,'2026-10-02');assert.deepEqual(r.map(x=>x.id),['RECENTE','ANTIGO']);assert.equal(r.reduce((n,x)=>n+x.amount,0),20000);assert.ok(r.every(x=>x.days>0&&x.status==='Vencido'));});
@@ -15,7 +15,21 @@ test('PDF defensively excludes not-yet-due rows and honors sort',()=>{const issu
 
 const readPdf=(titles)=>new TextDecoder().decode(buildSellerPdf(titles,new Date('2026-10-02T15:00:00Z')))
   .replace(/\\([0-7]{3})/g,(_,v)=>String.fromCharCode(parseInt(v,8)))
-  .replace(/\u00a0/g,' ');
+  .replace(/\u00a0/g,' ').replace(/\u0097/g,'—');
+
+test('PDF shows the original document, its issue date, due date and report generation separately',()=>{
+  const pdf=readPdf([
+    {...row('12345 - 1 - A','2026-10-01'),issue_date:'2026-09-17'},
+    {...row('12345 - 2 - A','2026-09-28'),issue_date:null},
+    row('LEGADO','2026-09-24'),
+  ]);
+  assert.match(pdf,/RELATÓRIO GERADO EM.*02\/10\/2026.*TÍTULO.*EMISSÃO.*VENCIMENTO.*ATRASO/s);
+  assert.match(pdf,/12345 - 1 - A.*17\/09\/2026.*01\/10\/2026.*1 dia/s);
+  assert.match(pdf,/12345 - 2 - A.*—.*28\/09\/2026.*LEGADO.*—.*24\/09\/2026/s);
+  assert.doesNotMatch(pdf,/DATA DE EMISSÃO|VENDEDOR|Vendedor Teste/);
+  assert.equal(reportIssueDate('2026-02-29'),'—');
+  assert.equal(reportIssueDate('2024-02-29'),'29/02/2024');
+});
 
 test('the statement contains only the customer and no internal sales information',()=>{
   const pdf=readPdf([row('DOC1','2026-09-01','Ana'),row('DOC2','2026-10-01','João')]);
@@ -42,7 +56,7 @@ test('long portfolios repeat column labels and preserve each document exactly on
   assert.ok(pages.length>1);
   assert.doesNotMatch(pdf,/Vendedor Teste|relatório de cobrança/i);
   assert.equal(pdf.match(/previsão de pagamento/g)?.length,1);
-  for(const page of pages) assert.match(page,/R\$ 4.000,00.*VENCIMENTO.*COD/s);
+  for(const page of pages) assert.match(page,/R\$ 4.000,00.*EMISSÃO.*VENCIMENTO.*COD/s);
   assert.deepEqual(pdf.match(/COD\d{3}/g),titles.map(t=>t.id));
 });
 

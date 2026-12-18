@@ -32,8 +32,8 @@ function moduleUrl(path) {
 test('labels survive real delete/import handlers, remain per installment, and only explicit removal clears them', async () => {
   const sql = new DatabaseSync(':memory:');
   sql.exec('PRAGMA foreign_keys=ON');
-  // Start from the existing production schema; the feature initializes itself.
-  for (const name of readdirSync(resolve(root, 'drizzle')).filter(n => /^000[0-6].*\.sql$/.test(n)).sort())
+  // Apply all migrations except the one whose runtime initialization is under test.
+  for (const name of readdirSync(resolve(root, 'drizzle')).filter(n => n.endsWith('.sql') && !n.startsWith('0007_')).sort())
     sql.exec(readFileSync(resolve(root, 'drizzle', name), 'utf8'));
   sql.exec("INSERT INTO users(id,name,login,password_hash,created_at,updated_at) VALUES('u','Teste','teste','unused','2026-10-21','2026-10-21')");
   globalThis.__labelsTest = {

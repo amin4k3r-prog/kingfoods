@@ -79,7 +79,7 @@
   background: color-mix(in srgb, var(--sub) 10%, transparent);
 }
 .sr-scope [aria-pressed=true] span {color: var(--accent); background: var(--selected)}
-.sr-scope button:first-child[aria-pressed=true] span {
+.sr-scope button:last-child[aria-pressed=true] span {
   background: color-mix(in srgb, var(--red) 10%, transparent); color: var(--red);
 }
 .sr-field {
@@ -125,8 +125,8 @@
 }
 .sr-list th svg {display: inline; vertical-align: -2px}
 .sr-list th:first-child, .sr-list .sr-tick {width: 44px; text-align: center; padding-right: 0}
-.sr-list th:nth-child(3) {width: 13%}
-.sr-list th:nth-child(4) {width: 16%}
+.sr-list th:nth-child(3) {width: 15%}
+.sr-list th:nth-child(4) {width: 12%}
 .sr-list th:nth-child(5) {width: 123px}
 .sr-list th:nth-child(6) {width: 163px}
 .sr-list th:last-child, .sr-amount {width: 15%; text-align: right; padding-right: 18px}
@@ -142,7 +142,7 @@
 .sr-client strong {display: block; font-weight: 620; line-height: 1.35}
 .sr-client small {display: block; color: var(--sub); font-size: 11px; margin-top: 2px}
 .sr-client small:empty {display: none}
-.sr-document, .sr-seller, .sr-date {color: var(--sub); font-size: 12px}
+.sr-document, .sr-issue, .sr-date {color: var(--sub); font-size: 12px}
 .sr-amount {font-weight: 650; letter-spacing: -.02em}
 .sr-state span {
   display: inline-flex; align-items: center; gap: 6px; border-radius: 7px; padding: 4px 8px;
@@ -201,7 +201,7 @@
   .sr-list tbody tr {
     display: grid; align-items: center; gap: 5px 10px;
     grid-template-columns: 19px minmax(0,1fr) auto;
-    grid-template-areas: "tick client amount" "tick doc date" "tick seller state";
+    grid-template-areas: "tick client amount" "tick doc state" "tick issue date";
     padding: 13px 12px;
   }
   .sr-list tbody tr + tr {border-top: 1px solid var(--line)}
@@ -213,7 +213,7 @@
   .sr-list .sr-client {grid-area: client; font-size: 13px}
   .sr-client small {font-size: 11px}
   .sr-list .sr-amount {grid-area: amount; align-self: start; font-size: 14px}
-  .sr-seller {grid-area: seller}
+  .sr-issue {grid-area: issue}
   .sr-document {grid-area: doc}
   .sr-date {grid-area: date; text-align: right}
   .sr-state {grid-area: state; text-align: right}

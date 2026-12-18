@@ -1,0 +1,1 @@
+ALTER TABLE `cards` ADD `issue_date` text;
