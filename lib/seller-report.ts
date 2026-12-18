@@ -177,8 +177,9 @@ export function buildSellerPdf(input:SellerTitle[], issued=new Date(), logo?:str
  return Uint8Array.from(pdf,char=>char.charCodeAt(0));
 }
 
-// Use the same customer key for selection and generation, including unlinked titles.
-export const ALL_RECIPIENTS='all';
+export function selectedSellerTitles(rows:ReportTitle[],selectedIds:ReadonlySet<string>){
+  return rows.filter(row=>selectedIds.has(row.id));
+}
 
 export function groupCustomerTitles(rows:ReportTitle[]){
   const groups=new Map<string,ReportTitle[]>();
@@ -189,12 +190,6 @@ export function groupCustomerTitles(rows:ReportTitle[]){
     else groups.set(key,[row]);
   }
   return groups;
-}
-
-export function selectedRecipients(rows:ReportTitle[],recipient:string){
-  const groups=groupCustomerTitles(rows);
-  if(groups.size===1 || recipient===ALL_RECIPIENTS) return rows;
-  return groups.get(recipient)??[];
 }
 
 export function verifyCustomerSelection(expected:ReportTitle[],fresh:ReportTitle[]){
