@@ -1,4 +1,6 @@
-export type SellerTitle={id:string;document:string|null;title:string;customer_id:string|null;customer:string|null;issue_date?:string|null;due:string;amount:number;seller:string|null;customer_code:string|null;customer_name:string|null;customer_seller:string|null};
+import { chargeType } from './charge-type.mjs';
+
+export type SellerTitle={id:string;document:string|null;title:string;customer_id:string|null;customer:string|null;charge_type?:string|null;issue_date?:string|null;due:string;amount:number;seller:string|null;customer_code:string|null;customer_name:string|null;customer_seller:string|null};
 export type ReportTitle=SellerTitle&{sellerLabel:string;clientLabel:string;days:number;status:string;level:number};
 export type ReportScope='overdue'|'open';
 export type ReportFormat='customer'|'consolidated';
@@ -24,7 +26,7 @@ const searchText=(value:string)=>value.normalize('NFD').replace(/[\u0300-\u036f]
 export function filterSellerTitles(rows:ReportTitle[], seller:string, search=''){
   const query=searchText(search.trim());
   return rows.filter(row=>(!seller||row.sellerLabel===seller) && (!query ||
-    [row.clientLabel,row.customer_code,row.document,row.title].some(value=>value && searchText(value).includes(query))));
+    [row.clientLabel,row.customer_code,row.document,row.title,chargeType(row.charge_type).label].some(value=>value && searchText(value).includes(query))));
 }
 
 export function groupSellerTitles(rows:ReportTitle[]){
@@ -106,15 +108,29 @@ function createReportPdf(issued:Date,logo?:string){
   };
   const label=(value:string,x:number,top:number,color=muted)=>text(value,x,top,8,true,color,0.85);
   function columnLabels(top:number,status='SITUAÇÃO'){
-    label('TÍTULO',44,top,white);
+    label('TÍTULO / COBRANÇA',44,top,white);
     label('EMISSÃO',166,top,white);
     label('VENCIMENTO',248,top,white);
     label(status,341,top,white);
     label('VALOR',518,top,white);
   }
-  function titleDates(row:ReportTitle,top:number,size:number){
-    text(reportIssueDate(row.issue_date),166,top,size);
-    text(reportDate(row.due),248,top,size);
+  // Keep the document, its payment method and its dates together across page breaks.
+  function titleCell(row:ReportTitle,compact=false){
+    const size=compact?9.5:11, step=compact?12:14;
+    const methodSize=compact?8:8.5, methodStep=compact?10:11;
+    const doc=wrap(row.document||row.title,112,size);
+    const {label,method}=chargeType(row.charge_type);
+    const lines=wrap(label,112,methodSize);
+    const color=method==='pix'?green:method==='boleto'?'0.09 0.32 0.61':muted;
+    return {
+      height:(compact?10:17)+step*doc.length+methodStep*lines.length,
+      draw(top:number){
+        doc.forEach((part,i)=>text(part,44,top+i*step,size,true));
+        lines.forEach((part,i)=>text(part,44,top+doc.length*step+i*methodStep,methodSize,true,color));
+        text(reportIssueDate(row.issue_date),166,top,size);
+        text(reportDate(row.due),248,top,size);
+      },
+    };
   }
   const amount=(cents:number,right:number,top:number,width:number,size:number,color=ink)=>{
     const value=reportMoney(cents);
@@ -159,7 +175,7 @@ function createReportPdf(issued:Date,logo?:string){
     });
     return serializePdf(pages,pageHeight,logo);
   }
-  return {newPage,rect,text,label,columnLabels,titleDates,amount,finish};
+  return {newPage,rect,text,label,columnLabels,titleCell,amount,finish};
 }
 
 function serializePdf(pages:string[][],pageHeight:number,logo?:string){
@@ -188,7 +204,7 @@ function customerPdf(rows:ReportTitle[],issued:Date,logo?:string){
     throw new Error('Gere um PDF separado para cada cliente.');
   }
   const statement=rows.some(row=>row.days<=0);
-  const {newPage,rect,text,label,columnLabels,titleDates,amount,finish}=createReportPdf(issued,logo);
+  const {newPage,rect,text,label,columnLabels,titleCell,amount,finish}=createReportPdf(issued,logo);
   let y=0;
   const total=reportMoney(rows.reduce((sum,row)=>sum+row.amount,0));
   const names=wrap(client.clientLabel,306,16);
@@ -220,17 +236,15 @@ function customerPdf(rows:ReportTitle[],issued:Date,logo?:string){
 
   startPage();
   for(const [index,row] of rows.entries()){
-    const doc=wrap(row.document||row.title,112,11);
-    const height=Math.max(42,18+14*doc.length);
+    const {height,draw}=titleCell(row);
     const reserve=index===rows.length-1?115:0;
     if(y+height+reserve>784 && y>222+(names.length-1)*19) startPage();
     if(y+height+reserve>784) throw new Error('O título contém texto muito extenso para uma página. Confira o documento.');
-    const middle=y+height/2;
-    doc.forEach((s,n)=>text(s,44,middle-7*doc.length+n*14,11,true));
-    titleDates(row,middle-7,11);
-    if(statement) text(statusText(row),341,middle-7,9.5,true,statusColor(row));
-    else text(daysLabel(row.days),341,middle-7,11,true,ages[row.level]);
-    amount(row.amount,551,middle-7,95,11.5);
+    const top=y+8;
+    draw(top);
+    if(statement) text(statusText(row),341,top,9.5,true,statusColor(row));
+    else text(daysLabel(row.days),341,top,11,true,ages[row.level]);
+    amount(row.amount,551,top,95,11.5);
     y+=height;
     rect(32,y-0.5,531,0.5,line);
   }
@@ -241,7 +255,7 @@ function customerPdf(rows:ReportTitle[],issued:Date,logo?:string){
 
 // Internal statements share the PDF drawing primitives, never the customer-facing note.
 function consolidatedPdf(rows:ReportTitle[],groups:Map<string,ReportTitle[]>,issued:Date,scope:ReportScope,logo?:string){
-  const {newPage,rect,text,label,columnLabels,titleDates,amount,finish}=createReportPdf(issued,logo);
+  const {newPage,rect,text,label,columnLabels,titleCell,amount,finish}=createReportPdf(issued,logo);
   const total=rows.reduce((sum,row)=>sum+row.amount,0);
   const late=rows.filter(row=>row.days>0);
   const overdue=late.reduce((sum,row)=>sum+row.amount,0);
@@ -274,8 +288,7 @@ function consolidatedPdf(rows:ReportTitle[],groups:Map<string,ReportTitle[]>,iss
     const headerHeight=19+name.length*13;
     const subtotal=titles.reduce((sum,row)=>sum+row.amount,0);
     for(const [index,row] of titles.entries()){
-      const doc=wrap(row.document||row.title,112,9.5);
-      const height=16+12*doc.length;
+      const {height,draw}=titleCell(row,true);
       // Keep the group name with its first row and repeat it on continuation pages.
       const pageBreak=y+height+(index===0?headerHeight:0)>pageBottom;
       if(pageBreak) startPage();
@@ -290,11 +303,10 @@ function consolidatedPdf(rows:ReportTitle[],groups:Map<string,ReportTitle[]>,iss
         }else label('CONTINUAÇÃO',468,y+headerHeight/2-5);
         y+=headerHeight;
       }
-      const middle=y+height/2;
-      doc.forEach((part,i)=>text(part,44,middle-6*doc.length+i*12,9.5,true));
-      titleDates(row,middle-6,9.5);
-      text(statusText(row),341,middle-6,9,true,statusColor(row));
-      amount(row.amount,551,middle-6,95,9.5);
+      const top=y+5;
+      draw(top);
+      text(statusText(row),341,top,9,true,statusColor(row));
+      amount(row.amount,551,top,95,9.5);
       y+=height;
       rect(32,y-0.5,531,0.5,line);
     }
@@ -321,6 +333,12 @@ export function verifyCustomerSelection(expected:ReportTitle[],fresh:ReportTitle
   const keys=new Map(expected.map(row=>[row.id,customerPdfKey(row)]));
   if(fresh.length!==keys.size || fresh.some(row=>keys.get(row.id)!==customerPdfKey(row))){
     throw new Error('O cadastro dos títulos mudou. Confira os clientes antes de exportar.');
+  }
+}
+
+export function verifyChargeTypes(chosen:ReportTitle[],current:ReadonlyMap<string,ReportTitle>){
+  if(chosen.some(row=>chargeType(row.charge_type).label!==chargeType(current.get(row.id)?.charge_type).label)){
+    throw new Error('O tipo de cobrança de um título mudou. Confira a seleção antes de exportar.');
   }
 }
 

@@ -71,6 +71,8 @@ import { TITLE_EVENT_OPTIONS } from "@/lib/policy";
 import { columnDays, inDayColumn } from "@/lib/columns";
 import { TitleLabelBadge, TitleLabelDialog } from "@/components/title-label";
 import { titleDocumentKey, type TitleLabel } from "@/lib/title-labels";
+import { ChargeTypeBadge } from "@/components/charge-type";
+import { chargeType } from "@/lib/charge-type.mjs";
 import { DueBands } from "@/components/due-bands";
 import { DashboardMetrics } from "@/components/dashboard-metrics";
 import { matchesPeriod, pendingTitles, periods, type DueFilter, type Period } from "@/lib/receivables";
@@ -527,7 +529,8 @@ export default function Home({user}:{user:AuthUser}) {
         : daysLate(c.due, now) > 0
           ? "vencido"
           : "aberto";
-    return `${c.document ?? c.title} ${c.label?.text ?? ""} ${customer?.customer_code ?? ""} ${customer?.name ?? c.customer ?? ""} ${customer?.tax_id ?? ""} ${customer?.tax_id?.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/, "$1.$2.$3/$4-$5") ?? ""} ${status} ${due} ${c.due}`
+    const payment = c.kind === "title" ? chargeType(c.charge_type).label : "";
+    return `${c.document ?? c.title} ${payment} ${c.label?.text ?? ""} ${customer?.customer_code ?? ""} ${customer?.name ?? c.customer ?? ""} ${customer?.tax_id ?? ""} ${customer?.tax_id?.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/, "$1.$2.$3/$4-$5") ?? ""} ${status} ${due} ${c.due}`
       .normalize("NFD")
       .replace(/[\u0300-\u036f]/g, "")
       .toLocaleLowerCase("pt-BR")
@@ -609,6 +612,7 @@ export default function Home({user}:{user:AuthUser}) {
         </div>
         <button className="card-body" onClick={() => open(c)}>
           <h4>{c.kind === "title" ? `Título #${c.document}` : c.title}</h4>
+          {c.kind === "title" && <ChargeTypeBadge value={c.charge_type} />}
           {c.kind === "title" && (
             <div className="imported-details">
               <span>
@@ -665,8 +669,8 @@ export default function Home({user}:{user:AuthUser}) {
           <input type="search" ref={searchRef} value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             onKeyDown={e=>{if(e.key==='Enter'&&view==='tasks'){e.preventDefault();focusBoard();}}}
-            placeholder="Buscar título, cliente ou CPF/CNPJ"
-            aria-keyshortcuts="Control+k Meta+k" aria-label="Buscar título, cliente ou CPF/CNPJ" />
+            placeholder="Título, cliente, CPF/CNPJ ou tipo de cobrança"
+            aria-keyshortcuts="Control+k Meta+k" aria-label="Buscar título, cliente, CPF/CNPJ ou tipo de cobrança" />
           <span className="kf-mobile-search" aria-hidden="true">Buscar</span>
           <kbd>Ctrl K</kbd>
         </label>:<span className="kf-context">King Foods</span>}
@@ -810,6 +814,7 @@ export default function Home({user}:{user:AuthUser}) {
                         <article className="card archived-card" key={c.id}>
                           <span className="tag">Histórico</span>
                           <h4>Título #{c.document || c.title}</h4>
+                          {c.kind === "title" && <ChargeTypeBadge value={c.charge_type} />}
                           <TitleLabelBadge label={c.label}/>{labelButton(c)}
                           <div className="imported-details">
                             <span>
@@ -949,6 +954,7 @@ export default function Home({user}:{user:AuthUser}) {
                     .map((row) => (
                       <div key={row.document}>
                         Título #{row.document}
+                        <ChargeTypeBadge value={row.charge_type} />
                         <input aria-label={`Buscar cliente do título ${row.document}`} placeholder="Buscar em todos os clientes por nome, código ou CPF/CNPJ" value={customerSearch} onChange={e=>searchCustomers(e.target.value)}/>
                         {customerPagination()}
                         <Select
@@ -1034,7 +1040,7 @@ export default function Home({user}:{user:AuthUser}) {
                               ? `#${customers.find((customer) => customer.id === row.customer_id)?.customer_code ?? ""} · ${customers.find((customer) => customer.id === row.customer_id)?.name ?? row.customer}`
                               : row.customer}
                           </td>
-                          <td>{row.document}</td>
+                          <td>{row.document}<ChargeTypeBadge value={row.charge_type} /></td>
                           <td>{row.issue_date?.split("-").reverse().join("/") ?? "—"}</td>
                           <td>{row.due.split("-").reverse().join("/")}</td>
                           <td>{money(row.amount)}</td>
@@ -1111,7 +1117,11 @@ export default function Home({user}:{user:AuthUser}) {
           </DialogDescription>
           {edit?.id && edit.kind === 'title' && (() => {
             const saved = cards.find(card => card.id === edit.id);
-            return saved ? <div className="title-label-detail"><TitleLabelBadge label={saved.label}/>{labelButton(saved)}</div> : null;
+            return saved ? <div className="title-label-detail">
+              <ChargeTypeBadge value={saved.charge_type} />
+              <TitleLabelBadge label={saved.label}/>
+              {labelButton(saved)}
+            </div> : null;
           })()}
           {edit && (
             <form onSubmit={save}>
