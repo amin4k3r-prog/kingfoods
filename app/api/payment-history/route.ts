@@ -58,12 +58,21 @@ async function search(d: D1Database, q: string, requested: number, pendingOnly: 
   return { customers: hits.results.map(row => ({ ...row, unlinked: Boolean(row.unlinked) })), ...paging };
 }
 
+// Julian days start at noon. For ISO dates this offset makes Monday 0 and
+// Sunday 6. A weekend payment stops the clock on Friday (4), while a
+// weekend due date moves to the following Monday (5 on a five-day scale).
+function businessDayIndex(column: 'due' | 'paid_on') {
+  const day = `CAST(julianday(${column}) + 0.5 AS INTEGER)`;
+  return `(5 * (${day} / 7) + MIN(${day} % 7, ${column === 'due' ? 5 : 4}))`;
+}
+
+// A pending date is NULL, never zero. Early and on-time payments are zero.
+const days = `CASE WHEN status IN ('confirmed','estimated') THEN
+  MAX(0, ${businessDayIndex('paid_on')} - ${businessDayIndex('due')}) END`;
+
 async function history(d: D1Database, customer: string, requested: number, pendingOnly: boolean): Promise<PaymentPage> {
   const { where, id } = scope(customer);
   const limit = 20;
-  // A pending date is NULL, never zero. Early and on-time payments are zero.
-  const days = `CASE WHEN status IN ('confirmed','estimated') THEN
-    MAX(0, CAST(julianday(paid_on) - julianday(due) AS INTEGER)) END`;
   const totals = await d.prepare(`SELECT COUNT(*) AS total, COUNT(days) AS settled,
       COUNT(CASE WHEN days > 0 THEN 1 END) AS late,
       COUNT(CASE WHEN status = 'pending' THEN 1 END) AS pending,

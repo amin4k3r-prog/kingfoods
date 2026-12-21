@@ -23,7 +23,7 @@ function moduleUrl(file) {
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
   }).outputText.replace(/from\s+['"]([^'"]+)['"]/g, (_, specifier) => {
     const path = specifier.startsWith('@/') ? resolve(root, specifier.slice(2)) : resolve(dirname(file), specifier);
-    return 'from ' + JSON.stringify(moduleUrl(path + '.ts'));
+    return 'from ' + JSON.stringify(moduleUrl(path.endsWith('.mjs') ? path : path + '.ts'));
   });
   const url = 'data:text/javascript;base64,' + Buffer.from(js).toString('base64');
   cache.set(file, url);
@@ -155,15 +155,46 @@ test('a skipped day leaves missing titles pending, while observed titles may clo
   const detail = () => success(payments.GET(new Request('https://test/api/payment-history?customer=c:c')));
   const pending = await detail();
   assert.equal(pending.rows.find(r => r.document === 'A').days, null);
-  assert.equal(pending.summary.averageDays, 4); // B only, not the three-day gap attributed to A.
+  assert.equal(pending.summary.averageDays, 3); // Sunday maturity rolls to Monday. Only B counts.
   await success(post(payments, {
     customer: 'c:c', document: 'A', updated_at: history('A').updated_at,
     action: 'confirm', paid_on: '2026-12-22',
   }));
   const reviewed = await detail();
-  assert.equal(reviewed.summary.averageDays, 3);
+  assert.equal(reviewed.summary.averageDays, 2);
   assert.equal(reviewed.summary.pending, 0);
   assert.deepEqual(dates(history('A')), ['confirmed', '2026-12-21', '2026-12-23', '2026-12-22']);
+});
+
+test('Friday and Monday are consecutive observations, but missing a weekday still requires review', async t => {
+  const { at, history } = setup(t);
+  const a = row('A', {due:'2027-01-08'}), b = row('B', {due:'2027-01-09'}), c = row('C');
+  at('2027-01-08T13:00:00Z'); // Friday
+  await sync([a,b,c]);
+  at('2027-01-11T13:00:00Z'); // Monday
+  assert.equal((await sync([c], { presentDocuments: ['B','C'] })).pending, 0);
+  assert.deepEqual(dates(history('A')), ['estimated','2027-01-08','2027-01-11','2027-01-11']);
+  const detail = await success(payments.GET(new Request('https://test/api/payment-history?customer=c:c')));
+  assert.equal(detail.summary.averageDays, 1);
+  at('2027-01-12T13:00:00Z'); // B was not valid in the Monday report.
+  assert.equal((await sync([c])).pending, 1);
+  assert.deepEqual(dates(history('B')), ['pending','2027-01-08','2027-01-12',null]);
+});
+
+test('an extra weekend CSV preserves its date and never hides a skipped Friday', async t => {
+  const { at, history } = setup(t);
+  const a = row('A'), b = row('B'), c = row('C');
+  at('2027-01-07T13:00:00Z'); // Thursday
+  await sync([a,b,c]);
+  at('2027-01-09T13:00:00Z'); // Saturday
+  assert.equal((await sync([b,c])).pending, 1);
+  assert.deepEqual(dates(history('A')), ['pending','2027-01-07','2027-01-09',null]);
+  at('2027-01-10T13:00:00Z'); // Sunday
+  assert.equal((await sync([c])).pending, 0);
+  assert.deepEqual(dates(history('B')), ['estimated','2027-01-09','2027-01-10','2027-01-10']);
+  at('2027-01-11T13:00:00Z');
+  assert.equal((await sync([row('D')])).pending, 0);
+  assert.deepEqual(dates(history('C')), ['estimated','2027-01-10','2027-01-11','2027-01-11']);
 });
 
 test('manual payment, reopening and deletion stay distinct and tasks never enter the ledger', async t => {

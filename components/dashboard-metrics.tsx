@@ -3,7 +3,7 @@
 import {useId, useMemo, useState, type PointerEvent} from 'react';
 import {Wallet, CalendarDays, Clock3, CircleCheck, ChevronRight, ChartNoAxesCombined} from 'lucide-react';
 import {money, daysLate, type Card} from '@/lib/board';
-import {dashboardMetrics} from '@/lib/dashboard-metrics';
+import {chartHistory, dashboardMetrics} from '@/lib/dashboard-metrics';
 import {axisScale, summarizeDelays, type DueFilter, type Period} from '@/lib/receivables';
 import type {MetricPoint} from '@/lib/metric-history';
 
@@ -30,7 +30,10 @@ function BalanceChart({history,metric}:{history:MetricPoint[];metric:Metric}) {
     x:100*(at-times[0])/duration,y:100*(top-values[i])/(top-base),
     at,value:values[i],
   }));
-  const line=points.map((p,i)=>(i?'L':'M')+p.x+' '+p.y).join(' ');
+  // Hold the last observed split until the next reading. A diagonal between
+  // Friday and Monday would show titles becoming overdue over the weekend.
+  const stepped=metric==='overdue'||metric==='open';
+  const line=points.map((p,i)=>i&&stepped?'H'+p.x+' V'+p.y:(i?'L':'M')+p.x+' '+p.y).join(' ');
   const active=points[Math.min(cursor??points.length-1,points.length-1)];
   const selected=cursor!==null;
   const label=stamp(active.at,true), amount=money(active.value);
@@ -72,14 +75,15 @@ function BalanceChart({history,metric}:{history:MetricPoint[];metric:Metric}) {
 
 function Trend({history,loaded}:{history:MetricPoint[]|null;loaded:boolean}) {
   const [metric,setMetric]=useState<Metric>('balance');
+  const series=useMemo(()=>history&&chartHistory(history,metric),[history,metric]);
   return <section className="kf-panel kf-trend">
     <div className="kf-panel-head">
-      <div><h2>Evolução da carteira</h2><p>Últimos 7 dias · Saldos em R$</p></div>
+      <div><h2>Evolução da carteira</h2><p>Últimos 7 dias · {series?.length!==history?.length?'Só registros compatíveis com dias úteis':'Saldos em R$'}</p></div>
       <select value={metric} aria-label="Indicador do histórico" onChange={e=>setMetric(e.target.value as Metric)}>
         {Object.entries(metrics).map(([key,label])=><option key={key} value={key}>{label}</option>)}
       </select>
     </div>
-    {loaded&&history&&history.length>=2?<BalanceChart history={history} metric={metric}/>:
+    {loaded&&series&&series.length>=2?<BalanceChart key={metric} history={series} metric={metric}/>:
       <div className="kf-no-history"><ChartNoAxesCombined size={26} aria-hidden="true"/>
         {!loaded?'Carregando histórico…':history?'O gráfico aparecerá após o próximo registro horário.':'Histórico indisponível no momento.'}
       </div>}
@@ -118,7 +122,7 @@ export function DashboardMetrics({cards,date,loaded,history,filter,onPeriod}:Pro
     <div className="kf-insights">
       <Trend history={history} loaded={loaded}/>
       <section className="kf-panel kf-aging">
-        <div className="kf-panel-head"><div><h2>Faixas de atraso</h2><p>Por valor · Selecione para filtrar o quadro</p></div></div>
+        <div className="kf-panel-head"><div><h2>Faixas de atraso</h2><p>Dias úteis · Selecione para filtrar o quadro</p></div></div>
         <div className="kf-breakdown">
           <div className="kf-ring">
             <svg viewBox="0 0 120 120" aria-hidden="true">

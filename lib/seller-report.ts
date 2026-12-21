@@ -1,4 +1,5 @@
 import { chargeType } from './charge-type.mjs';
+import { effectiveDue, titleAge } from './business-days.mjs';
 
 export type SellerTitle={id:string;document:string|null;title:string;customer_id:string|null;customer:string|null;charge_type?:string|null;issue_date?:string|null;due:string;amount:number;seller:string|null;customer_code:string|null;customer_name:string|null;customer_seller:string|null};
 export type ReportTitle=SellerTitle&{sellerLabel:string;clientLabel:string;days:number;status:string;level:number};
@@ -13,13 +14,15 @@ export function reportIssueDate(date?:string|null){
   return Number.isFinite(timestamp)&&new Date(timestamp).toISOString().slice(0,10)===date?reportDate(date):'—';
 }
 export const reportDay=(now=new Date())=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).format(now);
-export const daysLabel=(days:number)=>`${days} ${days===1?'dia':'dias'}`;
+export const daysLabel=(days:number)=>`${days} ${days===1?'dia útil':'dias úteis'}`;
 const sellerName=(value:string|null)=>value?.trim()&& !['não informado','nao informado'].includes(value.trim().toLocaleLowerCase('pt-BR'))?value.trim():'';
 export function prepareSellerTitles(rows:SellerTitle[],day=reportDay(),scope:ReportScope='overdue'):ReportTitle[]{
  return [...new Map(rows.map(row=>[row.id,row])).values()].map(row=>{
-  const days=Math.max(0,Math.floor((Date.parse(day+'T12:00:00Z')-Date.parse(row.due+'T12:00:00Z'))/86400000));
+  const days=Math.max(0,titleAge(row.due,day));
   if(!Number.isFinite(days)||!Number.isSafeInteger(row.amount)||row.amount<0)throw new Error('Há um título com data ou valor inválido. Confira o cadastro antes de exportar.');
-  return {...row,sellerLabel:sellerName(row.seller)||sellerName(row.customer_seller)||'Sem vendedor informado',clientLabel:row.customer_name||row.customer||'Cliente não informado',days,status:row.due<day?'Vencido':row.due===day?'Vence hoje':'A vencer',level:days>=30?3:days>=15?2:days>=5?1:0};
+  const due=effectiveDue(row.due);
+  const status=days>0?'Vencido':due===day?'Vence hoje':due>day?'A vencer':'Em dia';
+  return {...row,sellerLabel:sellerName(row.seller)||sellerName(row.customer_seller)||'Sem vendedor informado',clientLabel:row.customer_name||row.customer||'Cliente não informado',days,status,level:days>=30?3:days>=15?2:days>=5?1:0};
  }).filter(row=>scope==='open'||row.days>0).sort((a,b)=>b.due.localeCompare(a.due)||(a.document??a.title).localeCompare(b.document??b.title,'pt-BR')||a.id.localeCompare(b.id));
 }
 const searchText=(value:string)=>value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('pt-BR');
@@ -93,6 +96,7 @@ const line='0.87 0.86 0.85', red='0.79 0.075 0.04', gold='1 0.72 0.24';
 const ages=['0.25 0.32 0.29','0.55 0.32 0.04','0.78 0.22 0.025',red];
 const green='0.06 0.40 0.29';
 const statusText=(row:ReportTitle)=>row.days>0?'Vencido · '+daysLabel(row.days):row.status;
+const statusSize=(row:ReportTitle,max:number)=>Math.min(max,110/textWidth(statusText(row),1));
 const statusColor=(row:ReportTitle)=>row.days>0?red:row.status==='Vence hoje'?'0.60 0.34 0.03':green;
 
 function createReportPdf(issued:Date,logo?:string){
@@ -226,7 +230,7 @@ function customerPdf(rows:ReportTitle[],issued:Date,logo?:string){
     text('Olá! Tudo bem?',48,top+13,12,true);
     if(statement){
       text('Segue o extrato dos títulos em aberto para sua conferência.',48,top+34,11);
-      text('Para os títulos em dia, permanecem as datas de vencimento indicadas acima.',48,top+50,11);
+      text('Para calcular o atraso, vencimentos no fim de semana passam para segunda-feira.',48,top+50,11);
     }else{
       text('Poderia nos informar a previsão de pagamento, por favor?',48,top+34,11);
       text('Se já realizou o pagamento, pedimos que nos envie o comprovante para conferência.',48,top+50,11);
@@ -242,7 +246,7 @@ function customerPdf(rows:ReportTitle[],issued:Date,logo?:string){
     if(y+height+reserve>784) throw new Error('O título contém texto muito extenso para uma página. Confira o documento.');
     const top=y+8;
     draw(top);
-    if(statement) text(statusText(row),341,top,9.5,true,statusColor(row));
+    if(statement) text(statusText(row),341,top,statusSize(row,9.5),true,statusColor(row));
     else text(daysLabel(row.days),341,top,11,true,ages[row.level]);
     amount(row.amount,551,top,95,11.5);
     y+=height;
@@ -305,7 +309,7 @@ function consolidatedPdf(rows:ReportTitle[],groups:Map<string,ReportTitle[]>,iss
       }
       const top=y+5;
       draw(top);
-      text(statusText(row),341,top,9,true,statusColor(row));
+      text(statusText(row),341,top,statusSize(row,9),true,statusColor(row));
       amount(row.amount,551,top,95,9.5);
       y+=height;
       rect(32,y-0.5,531,0.5,line);
