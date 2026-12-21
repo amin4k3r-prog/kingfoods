@@ -17,11 +17,26 @@ export async function GET(request:Request){try{
   if(!customer)return Response.json({error:'Cliente não encontrado.'},{status:404});
   return Response.json({events:events.results,analyses:records.results});
  }
- const totals=await d.prepare(`${analysisQueueSql} SELECT COUNT(*) AS totalCustomers,COALESCE(SUM(state='overdue'),0) AS overdue,COALESCE(SUM(next_analysis < ?1),0) AS alerts FROM queue`).bind(day).first<{totalCustomers:number;overdue:number;alerts:number}>();
- if(params.has('summary'))return Response.json({overdue:Number(totals?.alerts??0)},{headers:{'Cache-Control':'private, no-store'}});
+ if(params.has('summary')){
+  const totals=await d.prepare(`${analysisQueueSql} SELECT COUNT(*) AS alerts FROM queue WHERE next_analysis < ?1`).bind(day).first<{alerts:number}>();
+  return Response.json({overdue:Number(totals?.alerts??0)},{headers:{'Cache-Control':'private, no-store'}});
+ }
+ // The indicators describe the entire portfolio. Apply search filters only
+ // to matching counts and page rows. D1 returns at most seven aggregate rows.
  const search=analysisSearchSql(params);
- const count=search.where?await d.prepare(`${analysisQueueSql} SELECT COUNT(*) AS total FROM queue ${search.where}`).bind(day,...search.values).first<{total:number}>():{total:Number(totals?.totalCustomers??0)};
- const total=Number(count?.total??0),pages=Math.max(1,Math.ceil(total/10));
+ type State=ReturnType<typeof summary>['state'];
+ const counts:Record<State,number>={unclassified:0,pending_first:0,current:0,soon:0,overdue:0,in_progress:0,awaiting_approval:0};
+ const matching=search.where?`FILTER (${search.where})`:'';
+ const groups=await d.prepare(`${analysisQueueSql}
+   SELECT state,COUNT(*) AS quantity,COUNT(*) ${matching} AS matching FROM queue GROUP BY state`)
+   .bind(day,...search.values).all<{state:State;quantity:number;matching:number}>();
+ let totalCustomers=0,total=0;
+ for(const group of groups.results){
+  counts[group.state]=group.quantity;
+  totalCustomers+=group.quantity;
+  total+=group.matching;
+ }
+ const pages=Math.max(1,Math.ceil(total/10));
  const page=Math.max(1,Math.min(pages,Math.floor(Number(params.get('page'))||1)));
  const customerRows=await d.prepare(`${analysisQueueSql} SELECT * FROM queue ${search.where} ORDER BY CASE state WHEN 'overdue' THEN 0 WHEN 'awaiting_approval' THEN 1 WHEN 'in_progress' THEN 2 WHEN 'soon' THEN 3 WHEN 'pending_first' THEN 4 WHEN 'unclassified' THEN 5 ELSE 6 END,COALESCE(next_analysis,'9999'),name COLLATE NOCASE,id LIMIT 10 OFFSET ?`).bind(day,...search.values,(page-1)*10).all();
  const profiles=customerRows.results as (AnalysisCustomer&{open_id:string|null;approved_id:string|null})[];
@@ -29,7 +44,7 @@ export async function GET(request:Request){try{
  const recordRows=recordIds.length?await d.prepare(`SELECT * FROM credit_analyses WHERE id IN (${recordIds.map(()=>'?').join(',')}) ORDER BY started_at DESC,id DESC`).bind(...recordIds).all():{results:[]};
  const records=recordRows.results as AnalysisRecord[];
  const customers=profiles.map(customer=>({...customer,...summary(customer,records.filter(record=>record.customer_id===customer.id),day)}));
- return Response.json({customers,page,pages,total,totalCustomers:Number(totals?.totalCustomers??0),overdue:Number(totals?.overdue??0)},{headers:{'Cache-Control':'private, no-store'}});
+ return Response.json({customers,page,pages,total,totalCustomers,overdue:counts.overdue,counts},{headers:{'Cache-Control':'private, no-store'}});
 }catch(e){return failure(e);}}
 
 export async function POST(request:Request){try{

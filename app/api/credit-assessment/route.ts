@@ -1,3 +1,4 @@
+import {isTemporaryCode,isTemporaryName} from '@/lib/customer-registration.mjs';
 import {requireUser} from '@/lib/auth';
 import {db,failure,sameOrigin} from '@/lib/server';
 import {today} from '@/lib/board';
@@ -7,7 +8,7 @@ import {calculate,initialInput,MODEL,marker,unpack,displayNotes,type Input,type 
 async function hash(value:string){return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value))),b=>b.toString(16).padStart(2,'0')).join('');}
 async function data(id:string){
  const d=db(),customer=await d.prepare('SELECT * FROM customers WHERE id=?').bind(id).first<Omit<Customer,'photo_url'> & {photo_key:string|null}>();if(!customer)throw new Error('Cliente não encontrado.');
- const requirements:[string,boolean][]=[['Código do cliente',!!String(customer.customer_code??'').trim()],['Nome do titular',!!String(customer.name??'').trim()],['CPF/CNPJ',!!String(customer.tax_id??'').trim()],['Responsável pelo pagamento',!!String(customer.payer_name??'').trim()],['Telefone',!!String(customer.phone??'').trim()],['WhatsApp ou e-mail',!!String(customer.payer_contact??'').trim()],['Endereço de entrega',!!String(customer.delivery_address??'').trim()],['Endereço confirmado',customer.address_confirmed===1],['Foto da fachada/local',!!String(customer.photo_key??'').trim()]];
+ const requirements:[string,boolean][]=[['Código do cliente',!!String(customer.customer_code??'').trim()&&!isTemporaryCode(customer.customer_code)],['Nome do titular',!!String(customer.name??'').trim()&&!isTemporaryName(customer.name,customer.id)],['CPF/CNPJ',!!String(customer.tax_id??'').trim()],['Responsável pelo pagamento',!!String(customer.payer_name??'').trim()],['Telefone',!!String(customer.phone??'').trim()],['WhatsApp ou e-mail',!!String(customer.payer_contact??'').trim()],['Endereço de entrega',!!String(customer.delivery_address??'').trim()],['Endereço confirmado',customer.address_confirmed===1],['Foto da fachada/local',!!String(customer.photo_key??'').trim()]];
  const missingRegistration=requirements.filter(([,present])=>!present).map(([label])=>label);
  const context:Context={day:today(),customerId:id,registrationComplete:missingRegistration.length===0,missingRegistration};
  const result=await d.prepare('SELECT * FROM credit_analyses WHERE customer_id=? ORDER BY started_at DESC,id DESC LIMIT 30').bind(id).all<AnalysisRecord>();
