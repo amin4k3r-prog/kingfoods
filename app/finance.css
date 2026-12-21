@@ -431,6 +431,7 @@ html .kf-shell .kf-top .private-icon {
 }
 @media(max-width:400px) {
   .kf-shell {--kf-pad:10px}
+  .kf-nav .kf-short {font-size:clamp(9px,2.55vw,10px);letter-spacing:-.02em}
   .kf-heading {gap:12px}
   .kf-stat h2 {gap:5px;font-size:11px}
   .kf-stat {padding:10px 8px}

@@ -38,6 +38,9 @@ async function linkUnassignedTitles(d:D1Database){
  const byName=new Map<string,string[]>();for(const p of profiles.results){const key=normalizeCustomerName(String(p.name));if(key)byName.set(key,[...(byName.get(key)??[]),String(p.id)]);}
  const changes:D1PreparedStatement[]=[];for(const t of titles.results){const ids=byName.get(normalizeCustomerName(String(t.customer)));if(ids?.length===1)changes.push(d.prepare('UPDATE cards SET customer_id=? WHERE id=? AND customer_id IS NULL').bind(ids[0],t.id));}
  for(let i=0;i<changes.length;i+=50)await d.batch(changes.slice(i,i+50));
+ if(changes.length)await d.prepare(`UPDATE payment_history SET customer_id=c.customer_id,updated_at=?
+  FROM cards c WHERE payment_history.document=c.document AND payment_history.customer_id IS NULL AND c.customer_id IS NOT NULL`)
+  .bind(new Date().toISOString()).run();
 }
 
 export async function POST(request:Request){let newPhotoKey:string|null=null;try{
@@ -73,6 +76,7 @@ export async function DELETE(request:Request){try{
  if(!customer)return Response.json({error:'Cadastro não encontrado. Atualize a carteira.'},{status:404});
  const linked=await d.prepare('SELECT COUNT(*) AS total FROM cards WHERE customer_id=?').bind(id).first() as {total:number}|null;
  await d.batch([
+  d.prepare('UPDATE payment_history SET customer_id=NULL,updated_at=? WHERE customer_id=?').bind(new Date().toISOString(),id),
   d.prepare('UPDATE cards SET customer_id=NULL WHERE customer_id=?').bind(id),
   d.prepare('DELETE FROM customers WHERE id=?').bind(id)
  ]);

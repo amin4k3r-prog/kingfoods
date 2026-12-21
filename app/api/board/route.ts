@@ -1,3 +1,4 @@
+import {discardOpenHistory,manualTitle} from '@/lib/payment-ledger';
 import {withTitleLabels} from '@/lib/title-label-store';
 import {requireUser, audit} from '@/lib/auth';
 import { DEFAULT_DAYS } from "@/lib/columns";
@@ -104,9 +105,11 @@ export async function POST(r: Request) {
           );
       }
       const wasExisting=Boolean(c.id);
+      const at=new Date().toISOString();
+      const changes:D1PreparedStatement[]=[];
       if (c.id) {
-        await d
-          .prepare(
+        changes.push(discardOpenHistory(d,at,c.id,c.kind==='title'?String(c.document).trim():null));
+        changes.push(d.prepare(
             "UPDATE cards SET manual_lane=CASE WHEN due<>? THEN NULL ELSE manual_lane END, manual_date=CASE WHEN due<>? THEN NULL ELSE manual_date END,title=?,notes=?,due=?,amount=?,kind=?,document=?,customer_id=? WHERE id=?",
           )
           .bind(
@@ -120,12 +123,10 @@ export async function POST(r: Request) {
             c.kind === "title" ? String(c.document).trim() : null,
             c.kind === "title" ? (c.customer_id ?? null) : null,
             c.id,
-          )
-          .run();
+          ));
       } else {
         c.id = crypto.randomUUID();
-        await d
-          .prepare(
+        changes.push(d.prepare(
             "INSERT INTO cards(id,title,notes,due,amount,kind,paid,created,customer_id,document) VALUES (?,?,?,?,?,?,0,?,?,?)",
           )
           .bind(
@@ -135,12 +136,13 @@ export async function POST(r: Request) {
             c.due,
             c.amount,
             c.kind,
-            new Date().toISOString(),
+            at,
             c.kind === "title" ? (c.customer_id ?? null) : null,
             c.kind === "title" ? String(c.document).trim() : null,
-          )
-          .run();
+          ));
       }
+      if(c.kind==='title')changes.push(manualTitle(d,c.id,at));
+      await d.batch(changes);
       await audit(authUser,wasExisting?'edit_card':'create_card','card',c.id,c.title);return Response.json({ id: c.id });
     } else if (b.action === "paid") {
       if (![0, 1].includes(b.paid)) throw new Error("Status inválido");
@@ -149,9 +151,11 @@ export async function POST(r: Request) {
         .bind(b.id)
         .first<{kind:string}>());
       if (title?.kind === "title") {
+        const at=new Date().toISOString();
         const eventType = b.paid ? "payment_confirmed" : "reopened";
         await d.batch([
           d.prepare("UPDATE cards SET paid=? WHERE id=?").bind(b.paid, b.id),
+          manualTitle(d,b.id,at),
           d
             .prepare(
               "INSERT INTO title_events(id,card_id,event_type,stage,note,created_at) VALUES (?,?,?,?,?,?)",
@@ -164,7 +168,7 @@ export async function POST(r: Request) {
               b.paid
                 ? "Pagamento marcado no site; confirmar a baixa no Financeiro."
                 : "Título reaberto manualmente.",
-              new Date().toISOString(),
+              at,
             ),
         ]);
       } else
@@ -179,6 +183,7 @@ export async function POST(r: Request) {
         .all();
       for (const x of f.results) await bucket().delete(String(x.id));
       await d.batch([
+        discardOpenHistory(d,new Date().toISOString(),b.id),
         d.prepare("DELETE FROM files WHERE card_id=?").bind(b.id),
         d.prepare("DELETE FROM cards WHERE id=?").bind(b.id),
       ]);
@@ -195,6 +200,7 @@ export async function POST(r: Request) {
         .prepare("SELECT COUNT(*) AS total FROM cards WHERE kind='title'")
         .first<{total:number}>());
       await d.batch([
+        discardOpenHistory(d,new Date().toISOString(),null),
         d.prepare(
           "DELETE FROM files WHERE card_id IN (SELECT id FROM cards WHERE kind='title')",
         ),

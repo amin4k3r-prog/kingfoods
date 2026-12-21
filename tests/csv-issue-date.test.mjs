@@ -71,6 +71,7 @@ test('migrating and reimporting a title preserves balances, issue dates and the 
   }
   sql.exec("INSERT INTO cards(id,title,document,due,amount,created) VALUES('card1','A','A','2026-12-18',2200,'2026-12-16')");
   sql.exec(readFileSync(new URL('0008_title_issue_date.sql',migrations),'utf8'));
+  sql.exec(readFileSync(new URL('0009_payment_history.sql',migrations),'utf8'));
   assert.equal(sql.prepare("SELECT issue_date FROM cards WHERE id='card1'").get().issue_date,null);
   globalThis.__issueDb = {
     prepare(query) {
@@ -85,6 +86,7 @@ test('migrating and reimporting a title preserves balances, issue dates and the 
     batch(operations) { return operations.map(op=>op.run()); },
   };
   const route=readFileSync(new URL('../app/api/import/route.ts',import.meta.url),'utf8')
+    .replace("'@/lib/payment-ledger'", JSON.stringify(new URL('../lib/payment-ledger.ts',import.meta.url).href))
     .replace(/import .* from ['"]@\/lib\/auth['"];/, 'const requireUser=async()=>({}); const recordAudit=async()=>{};')
     .replace(/import .* from ['"]@\/lib\/server['"];/, `
       const db=()=>globalThis.__issueDb;

@@ -1,0 +1,119 @@
+.ph-root {
+  display:grid;grid-template-columns:minmax(0,1fr);gap:var(--kf-gap);
+  color:var(--kf-ink);font-size:14px;line-height:1.5;overflow-wrap:anywhere;
+}
+.ph-root .kf-heading {margin:0}
+.ph-root svg {flex:none}
+.ph-root .ph-button,.ph-dialog .ph-button {
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  min-height:36px;padding:7px 13px;color:var(--kf-ink);background:var(--kf-control);
+  border:1px solid var(--kf-line);border-radius:999px;box-shadow:var(--kf-edge);
+  font-size:13px;font-weight:600;line-height:1.35;cursor:pointer;
+}
+.ph-button:disabled {opacity:.58;cursor:default}
+.ph-root .ph-button:is(:hover,[aria-pressed=true]):not(:disabled),
+.ph-dialog .ph-button:not(.ph-primary):hover {background:var(--kf-active)}
+.ph-client,.ph-list header,.ph-pages,.ph-field,.ph-search li button,.ph-actions {
+  display:flex;align-items:center;gap:12px;
+}
+.ph-search {padding:clamp(16px,2.5vw,30px);width:min(800px,100%);margin:0 auto}
+.ph-search p {font-size:13px}
+.ph-search .ph-pending {margin-bottom:12px}
+.ph-field {
+  margin:18px 0 14px;padding:0 15px;gap:10px;min-width:0;background:var(--kf-paper);
+  border:1px solid var(--kf-line);border-radius:18px;color:var(--kf-muted);
+}
+.ph-root .ph-field input[type=search] {
+  background:transparent;color:var(--kf-ink);padding:13px 0;min-width:0;
+  border:0;outline:none;box-shadow:none;font:inherit;font-size:16px;
+}
+.ph-field input::placeholder {color:var(--kf-muted);opacity:1}
+.ph-field:focus-within,.ph-dialog :is(input,button,select):focus-visible {outline:2px solid var(--kf-focus);outline-offset:2px}
+.ph-search ul {list-style:none;padding:0;margin:8px 0 0}
+.ph-search li+li,.ph-table tbody tr {border-top:1px solid var(--kf-line)}
+.ph-search li button {
+  width:100%;text-align:left;color:var(--kf-ink);font-size:14px;
+  padding:13px 10px;border-radius:14px;
+}
+.ph-search li button:hover {background:var(--kf-control)}
+.ph-search li svg {color:var(--kf-focus)}
+.ph-search li svg:last-child {margin-left:auto;color:var(--kf-muted)}
+.ph-search small,.ph-table small {display:block;color:var(--kf-muted);font-size:12px;margin-top:3px}
+.ph-message,.ph-help,.ph-pages {color:var(--kf-muted);font-size:13px}
+.ph-message {text-align:center;padding:22px 10px}
+.ph-message button {margin-left:10px}
+.ph-root .ph-error,.ph-dialog .ph-error,.ph-late {color:var(--kf-red)}
+.ph-client,.ph-list header {justify-content:space-between;flex-wrap:wrap;padding:16px 20px}
+.ph-client h2 {letter-spacing:-.02em}
+.ph-client .ph-button,.ph-list header .ph-button {flex:none}
+.ph-list {container-type:inline-size;overflow:hidden}
+.ph-list p.ph-notice {color:var(--kf-green);margin:0 20px 12px}
+.ph-pages {justify-content:center;gap:18px;padding:16px;flex-wrap:wrap}
+.ph-search .ph-pages {padding-bottom:0}
+.ph-root .ph-pages .ph-button {padding-inline:9px}
+.ph-table {width:100%;border-collapse:collapse;table-layout:fixed;text-align:left;font-size:13px}
+.ph-table th,.ph-table td {padding:12px 8px}
+.ph-table th {font-weight:600;line-height:1.25;color:var(--kf-muted);background:var(--kf-control);font-size:12px}
+.ph-table :is(th,td):first-child {width:20%;padding-left:20px}
+.ph-table :is(th,td):last-child {width:114px;text-align:right;padding-right:20px}
+.ph-table tbody tr:hover {background:var(--kf-control)}
+.ph-table td[data-label] {font-variant-numeric:tabular-nums}
+.ph-on-time,.ph-late {font-weight:600}
+.ph-on-time,.ph-status[data-status=confirmed] {color:var(--kf-green)}
+.ph-status {
+  display:inline-block;padding:4px 8px;border-radius:8px;
+  font-weight:600;font-size:12px;color:var(--kf-muted);line-height:1.3;
+  background:color-mix(in srgb,currentColor 9%,transparent);
+}
+.ph-status[data-status=pending] {color:var(--kf-focus)}
+.ph-status[data-status=estimated] {color:var(--kf-blue)}
+.ph-dialog {grid-template-columns:minmax(0,1fr);max-height:90dvh;overflow:auto;overflow-wrap:anywhere;color:var(--kf-ink)}
+.ph-dialog h2 {padding-right:24px}
+.ph-dates {margin:0;display:grid;gap:7px;background:var(--kf-soft);border-radius:14px;padding:13px 15px;font-size:13px}
+.ph-dates div {display:flex;gap:8px;justify-content:space-between}
+.ph-dates dt {color:var(--kf-muted)}
+.ph-dates dd {margin:0;font-weight:600}
+.ph-dialog form {min-width:0;display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
+.ph-dialog form label {min-width:0;font-weight:600;margin:0;color:var(--kf-ink)}
+.ph-dialog form :is(select,input[type=date]) {
+  width:100%;min-width:0;padding:11px;border:1px solid var(--kf-line);
+  border-radius:12px;background:var(--kf-paper);color:var(--kf-ink);font-weight:400;font-size:15px;
+}
+.dark .ph-dialog input[type=date] {color-scheme:dark}
+.ph-dialog form p {margin:0;font-size:13px;color:var(--kf-muted)}
+.ph-actions {justify-content:flex-end;flex-wrap:wrap}
+.ph-dialog .ph-button.ph-primary {background:#bd1729;border-color:transparent;color:white}
+@container (max-width:900px) {
+  .ph-table,.ph-table tbody {display:block}
+  .ph-table thead {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .ph-table tbody tr {
+    display:grid;gap:10px;padding:16px 20px;grid-template-columns:repeat(4,minmax(0,1fr));
+    grid-template-areas:"doc doc status action" "due closed paid days";align-items:center;
+  }
+  .ph-table td,.ph-table td:first-child,.ph-table td:last-child {display:block;width:auto;padding:0}
+  .ph-table td:nth-child(1) {grid-area:doc}
+  .ph-table td:nth-child(2) {grid-area:due}
+  .ph-table td:nth-child(3) {grid-area:closed}
+  .ph-table td:nth-child(4) {grid-area:paid}
+  .ph-table td:nth-child(5) {grid-area:days}
+  .ph-table td:nth-child(6) {grid-area:status}
+  .ph-table td:nth-child(7) {grid-area:action}
+  .ph-table td[data-label]::before {content:attr(data-label);display:block;color:var(--kf-muted);font-size:11px;font-weight:500}
+}
+@container (max-width:520px) {
+  .ph-table tbody tr {
+    padding:14px;grid-template-columns:minmax(0,1fr) minmax(0,1fr);
+    grid-template-areas:"doc status" "due closed" "paid days" "action action";
+  }
+  .ph-table td:nth-child(6) {text-align:right}
+  .ph-table td:empty {display:none}
+  .ph-table .ph-button {width:100%}
+}
+@media(max-width:640px) {
+  .ph-client,.ph-list header {padding:14px}
+  .ph-search li button {padding:12px 2px;gap:8px}
+  .ph-search .ph-pages {padding-inline:0}
+  .ph-dialog {padding:18px}
+  .ph-actions {flex-wrap:wrap-reverse;gap:8px}
+  .ph-dialog .ph-button {flex:1 1 auto}
+}
