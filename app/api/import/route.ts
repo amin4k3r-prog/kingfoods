@@ -1,6 +1,7 @@
 import {requireUser, audit as recordAudit} from '@/lib/auth';
 import { db, failure, sameOrigin, bucket } from "@/lib/server";
 
+import { closedTitles, observedTitles } from '@/lib/payment-ledger';
 import type { ReceivableImportRow } from '@/lib/csv-import';
 type ExistingTitle = {
   id: string; document: string; due: string; amount: number;
@@ -20,7 +21,7 @@ export async function POST(request: Request) {
   try {
     const authUser=await requireUser(request);
     sameOrigin(request);
-    const body = (await request.json()) as {rows?:unknown[]; presentDocuments?:unknown[]};
+    const body = (await request.json()) as {rows?:unknown[]; presentDocuments?:unknown[]; expectedAbsent?:unknown[]};
     const sourceRows = body.rows,
       presentRaw = body.presentDocuments;
     if (
@@ -85,7 +86,8 @@ export async function POST(request: Request) {
       d.prepare("SELECT id FROM customers").all(),
       d
         .prepare(
-          "SELECT id,document,due,amount,paid,archived_at FROM cards WHERE kind='title' AND document IS NOT NULL",
+          `SELECT id,document,due,amount,paid,archived_at
+           FROM cards WHERE kind='title' AND document IS NOT NULL`,
         )
         .all<ExistingTitle>(),
     ]);
@@ -101,111 +103,77 @@ export async function POST(request: Request) {
       existing.results.map((c) => [String(c.document), c]),
     );
     const now = new Date().toISOString();
-    for (let i = 0; i < rows.length; i += 40) {
-      const batch = rows.slice(i, i + 40).map((row) =>
-        d
-          .prepare(
-            `INSERT INTO cards(id,title,notes,due,issue_date,amount,kind,paid,created,document,customer,charge_type,seller,balance_display,customer_id,archived_at,policy_stage)
- VALUES(?,?,'',?,?,?,'title',0,?,?,?,?,?,?,?,NULL,NULL)
- ON CONFLICT(document) DO UPDATE SET title=excluded.title,due=excluded.due,
- issue_date=COALESCE(excluded.issue_date,cards.issue_date),
- amount=excluded.amount,kind='title',paid=0,customer=excluded.customer,charge_type=excluded.charge_type,seller=excluded.seller,balance_display=excluded.balance_display,customer_id=COALESCE(cards.customer_id,excluded.customer_id),archived_at=NULL`,
-          )
-          .bind(
-            crypto.randomUUID(),
-            row.document,
-            row.due,
-            row.issue_date ?? null,
-            row.amount,
-            now,
-            row.document,
-            row.customer,
-            row.charge_type,
-            row.seller,
-            row.balance_display,
-            row.customer_id,
-          ),
-      );
-      await d.batch(batch);
-    }
-    const audit: D1PreparedStatement[] = [];
-    for (const row of rows) {
-      const previous = oldByDocument.get(row.document);
-      if (previous && previous.archived_at)
-        audit.push(
-          d
-            .prepare(
-              "INSERT INTO title_events(id,card_id,event_type,stage,note,created_at) SELECT ?,id,?,?,?,? FROM cards WHERE document=?",
-            )
-            .bind(
-              crypto.randomUUID(),
-              "report_restored",
-              "import",
-              `Título ${row.document} retornou à carteira ativa pelo relatório.`,
-              now,
-              row.document,
-            ),
-        );
-      else if (
-        previous &&
-        (previous.due !== row.due || Number(previous.amount) !== row.amount)
-      )
-        audit.push(
-          d
-            .prepare(
-              "INSERT INTO title_events(id,card_id,event_type,stage,note,created_at) SELECT ?,id,?,?,?,? FROM cards WHERE document=?",
-            )
-            .bind(
-              crypto.randomUUID(),
-              "report_updated",
-              "import",
-              `Dados atualizados pelo relatório: vencimento ${row.due} e saldo ${row.balance_display}.`,
-              now,
-              row.document,
-            ),
-        );
-    }
-    const removed = existing.results.filter(
-      (c) =>
-        !c.archived_at &&
-        !c.paid &&
-        c.document &&
-        !documents.has(String(c.document)),
-    );
-    const removedIds = removed.map((c) => String(c.id));
-    if (removedIds.length) {
-      for (let i = 0; i < removedIds.length; i += 80) {
-        const ids = removedIds.slice(i, i + 80),
-          marks = ids.map(() => "?").join(","),
-          fileRows = await d
-            .prepare(`SELECT id FROM files WHERE card_id IN (${marks})`)
-            .bind(...ids)
-            .all(),
-          fileIds = fileRows.results.map((file) => String(file.id));
-        for (let j = 0; j < fileIds.length; j += 1000)
-          await bucket().delete(fileIds.slice(j, j + 1000));
-        await d.batch([
-          d
-            .prepare(`DELETE FROM files WHERE card_id IN (${marks})`)
-            .bind(...ids),
-          d
-            .prepare(`DELETE FROM title_events WHERE card_id IN (${marks})`)
-            .bind(...ids),
-          d.prepare(`DELETE FROM cards WHERE id IN (${marks})`).bind(...ids),
-        ]);
+    const removed = existing.results.filter(c => !c.archived_at && !c.paid && c.document && !documents.has(c.document));
+    if (body.expectedAbsent !== undefined) {
+      const expected = new Set(Array.isArray(body.expectedAbsent) ? body.expectedAbsent : []);
+      if (!Array.isArray(body.expectedAbsent) || expected.size !== removed.length ||
+          removed.some(c => !expected.has(c.document))) {
+        throw new Error('A carteira mudou desde a prévia. Selecione o arquivo novamente para conferir as baixas.');
       }
     }
-    for (let i = 0; i < audit.length; i += 50)
-      await d.batch(audit.slice(i, i + 50));
-    const created = rows.filter(
-      (row) => !oldByDocument.has(row.document),
-    ).length;
-    await recordAudit(authUser,'import_titles','card',null,`Criados: ${created}; atualizados: ${rows.length-created}; excluídos: ${removed.length}`);
-    return Response.json({
-      created,
-      updated: rows.length - created,
-      removed: removed.length,
-    });
+
+    // Each JSON parameter carries a bounded chunk. The entire import, including
+    // the snapshots taken before deletion, is a single transactional D1 batch.
+    const changes: D1PreparedStatement[] = [];
+    for (let i = 0; i < rows.length; i += 40) {
+      const chunk = rows.slice(i, i + 40);
+      changes.push(d.prepare(`INSERT INTO cards
+        (id,title,notes,due,issue_date,amount,kind,paid,created,document,customer,charge_type,seller,balance_display,customer_id,archived_at,policy_stage)
+        SELECT json_extract(value,'$.id'),json_extract(value,'$.document'),'',json_extract(value,'$.due'),
+          json_extract(value,'$.issue_date'),json_extract(value,'$.amount'),'title',0,?,
+          json_extract(value,'$.document'),json_extract(value,'$.customer'),json_extract(value,'$.charge_type'),
+          json_extract(value,'$.seller'),json_extract(value,'$.balance_display'),json_extract(value,'$.customer_id'),NULL,NULL
+        FROM json_each(?) WHERE 1
+        ON CONFLICT(document) DO UPDATE SET title=excluded.title,due=excluded.due,
+          issue_date=COALESCE(excluded.issue_date,cards.issue_date),
+          amount=excluded.amount,kind='title',paid=0,customer=excluded.customer,charge_type=excluded.charge_type,
+          seller=excluded.seller,balance_display=excluded.balance_display,
+          customer_id=COALESCE(cards.customer_id,excluded.customer_id),archived_at=NULL`)
+        .bind(now, JSON.stringify(chunk.map(row => ({...row,id:crypto.randomUUID()})))));
+      changes.push(observedTitles(d, chunk.map(row=>row.document), now));
+
+      const events = [];
+      for (const row of chunk) {
+        const previous = oldByDocument.get(row.document);
+        if (!previous) continue;
+        if (previous.archived_at) {
+          events.push({id:crypto.randomUUID(),document:row.document,type:'report_restored',
+            note:`Título ${row.document} retornou à carteira ativa pelo relatório.`});
+        } else if (previous.due !== row.due || Number(previous.amount) !== row.amount) {
+          events.push({id:crypto.randomUUID(),document:row.document,type:'report_updated',
+            note:`Dados atualizados pelo relatório: vencimento ${row.due} e saldo ${row.balance_display}.`});
+        }
+      }
+      if (events.length) changes.push(d.prepare(`INSERT INTO title_events(id,card_id,event_type,stage,note,created_at)
+        SELECT json_extract(e.value,'$.id'),c.id,json_extract(e.value,'$.type'),'import',json_extract(e.value,'$.note'),?
+        FROM json_each(?) e JOIN cards c ON c.document=json_extract(e.value,'$.document')`).bind(now,JSON.stringify(events)));
+    }
+    // Check eligibility again inside the transaction. A manual payment made
+    // since the preview must keep its date, attachments and events.
+    const closures: number[] = [], fileDeletes: number[] = [];
+    const current = `SELECT id FROM cards WHERE kind='title' AND paid=0 AND archived_at IS NULL
+      AND id IN (SELECT value FROM json_each(?))`;
+    for (let i = 0; i < removed.length; i += 80) {
+      const ids = removed.slice(i, i+80).map(c => c.id);
+      const group = JSON.stringify(ids);
+      closures.push(changes.length);
+      changes.push(closedTitles(d,ids,now));
+      fileDeletes.push(changes.length);
+      changes.push(
+        d.prepare(`DELETE FROM files WHERE card_id IN (${current}) RETURNING id`).bind(group),
+        d.prepare(`DELETE FROM title_events WHERE card_id IN (${current})`).bind(group),
+        d.prepare(`DELETE FROM cards WHERE id IN (${current})`).bind(group),
+      );
+    }
+    const results = changes.length ? await d.batch<{status?: string; id?: string}>(changes) : [];
+    const closed = closures.flatMap(i => results[i].results ?? []);
+    const pending = closed.filter(row => row.status === 'pending').length;
+    const fileIds = fileDeletes.flatMap(i => (results[i].results ?? []).map(file => String(file.id)));
+    // Never remove objects if saving the financial snapshot failed.
+    for (let i=0; i<fileIds.length; i+=1000) await bucket().delete(fileIds.slice(i,i+1000));
+    const created = rows.filter(row => !oldByDocument.has(row.document)).length;
+    await recordAudit(authUser,'import_titles','card',null,`Criados: ${created}; atualizados: ${rows.length-created}; baixas: ${closed.length}; a conferir: ${pending}`);
+    return Response.json({created,updated:rows.length-created,removed:closed.length,pending});
   } catch (e) {
     return failure(e);
   }

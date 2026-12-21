@@ -1,3 +1,4 @@
+import { sql } from 'drizzle-orm';
 import { sqliteTable, text, integer, index, uniqueIndex } from 'drizzle-orm/sqlite-core';
 export const customers = sqliteTable('customers',{id:text('id').primaryKey(),taxId:text('tax_id').notNull(),name:text('name').notNull(),payerName:text('payer_name').notNull(),phone:text('phone').notNull(),payerContact:text('payer_contact').notNull(),deliveryAddress:text('delivery_address').notNull(),addressConfirmed:integer('address_confirmed').notNull().default(0),photoKey:text('photo_key'),riskClass:text('risk_class'),portfolioCurve:text('portfolio_curve'),customerCode:text('customer_code'),sellerName:text('seller_name'),lastSaleDate:text('last_sale_date'),address:text('address'),city:text('city'),category:text('category'),creditLimit:integer('credit_limit').notNull().default(0),creditTermDays:integer('credit_term_days').notNull().default(0),createdAt:text('created_at').notNull(),updatedAt:text('updated_at').notNull()},t=>[uniqueIndex('idx_customers_tax_id_unique').on(t.taxId),uniqueIndex('idx_customers_code_unique').on(t.customerCode)]);
 export const cards = sqliteTable('cards', {id:text('id').primaryKey(),title:text('title').notNull(),notes:text('notes').notNull().default(''),due:text('due').notNull(),issueDate:text('issue_date'),amount:integer('amount').notNull().default(0),kind:text('kind').notNull().default('title'),paid:integer('paid').notNull().default(0),created:text('created').notNull(),position:integer('position').notNull().default(0),manualLane:text('manual_lane'),manualDate:text('manual_date'),document:text('document'),customer:text('customer'),chargeType:text('charge_type'),seller:text('seller'),balanceDisplay:text('balance_display'),customerId:text('customer_id').references(()=>customers.id,{onDelete:'set null'}),archivedAt:text('archived_at'),policyStage:text('policy_stage')},t=>[uniqueIndex('idx_cards_document_unique').on(t.document),index('idx_cards_customer_active').on(t.customerId,t.archivedAt)]);
@@ -12,3 +13,20 @@ export const auditEvents = sqliteTable('audit_events',{id:text('id').primaryKey(
 
 // Independent of cards so labels survive deletion and CSV reimport.
 export const titleLabels = sqliteTable('title_labels', {document:text('document').primaryKey().notNull(),text:text('text').notNull(),color:text('color').notNull(),updatedAt:text('updated_at').notNull()});
+
+// No foreign key to cards. CSV synchronization removes closed installments.
+export const paymentHistory = sqliteTable('payment_history', {
+  document: text('document').primaryKey().notNull(),
+  customerId: text('customer_id'),
+  customer: text('customer'),
+  due: text('due').notNull(),
+  issueDate: text('issue_date'),
+  amount: integer('amount').notNull(),
+  lastSeenOn: text('last_seen_on'),
+  closedOn: text('closed_on'),
+  paidOn: text('paid_on'),
+  status: text('status', {enum:['open','estimated','pending','confirmed','excluded']}).notNull(),
+  updatedAt: text('updated_at').notNull(),
+}, t=>[index('idx_payment_history_customer').on(t.customerId,t.status,t.closedOn,t.due),
+       index('idx_payment_history_document').on(sql`${t.document} COLLATE NOCASE`),
+       index('idx_payment_history_pending').on(t.customerId).where(sql`${t.status}='pending'`)]);

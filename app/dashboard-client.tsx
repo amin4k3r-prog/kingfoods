@@ -9,6 +9,7 @@ import {
   Check,
   Paperclip,
   CalendarDays,
+  CalendarClock,
   FileText,
   CheckCheck,
   X,
@@ -79,6 +80,7 @@ import { matchesPeriod, pendingTitles, periods, type DueFilter, type Period } fr
 import "./finance.css";
 import type {MetricPoint} from '@/lib/metric-history';
 import { CustomerWallet } from "@/components/customer-wallet";
+import { PaymentHistory } from "@/components/payment-history";
 import { AnalysisWorkspace } from "@/components/analysis-workspace";
 import { UserSettings } from "@/components/user-settings";
 import { SellerReportDialog } from '@/components/seller-report-dialog';
@@ -421,6 +423,8 @@ export default function Home({user}:{user:AuthUser}) {
       const text = decodeCsv(await file.arrayBuffer());
       await new Promise<void>((resolve) => setTimeout(resolve, 0));
       const initial=previewReceivablesCsv(text,cards,[]);
+      if(!initial.rows.length && initial.invalid.length && initial.absent.length)
+        throw new Error('O arquivo contém linhas inválidas e nenhum título válido. Confira o CSV completo antes de dar baixa.');
       const candidates=new Map<string,{id:string;name:string;customer_code?:string|null;tax_id?:string}>();
       const uniqueRows=[...new Map(initial.rows.map(row=>[JSON.stringify([row.customer_code,row.customer_names]),row])).values()];
       if(uniqueRows.length>5000)throw new Error('O relatório precisa conter até 5.000 títulos válidos.');
@@ -449,15 +453,17 @@ export default function Home({user}:{user:AuthUser}) {
     setImportBusy(true);
     setImportError("");
     try {
-      const result = await post<{created:number;updated:number;removed:number}>("/api/import",{
+      const result = await post<{created:number;updated:number;removed:number;pending:number}>("/api/import",{
         rows: importPreview.rows,
         presentDocuments: importPreview.presentDocuments,
+        expectedAbsent: importPreview.absent,
       });
       await refresh();
       setImportOpen(false);
       setImportPreview(null);
       toast.success(
         `${result.created} novo(s), ${result.updated} atualizado(s) e ${result.removed} removido(s) da carteira.`,
+        result.pending ? {description: `${result.pending} baixa(s) sem data de pagamento. Confira em Atrasos por cliente.`, duration: 8000} : undefined,
       );
     } catch (e) {
       setImportError((e as Error).message);
@@ -596,6 +602,7 @@ export default function Home({user}:{user:AuthUser}) {
     {key:'tasks',label:'Dashboard',short:'Início',icon:LayoutDashboard},
     {key:'customers',label:'Carteira de clientes',short:'Clientes',icon:Users},
     {key:'analyses',label:'Análises',short:'Análises',icon:ClipboardCheck},
+    {key:'payment-history',label:'Atrasos por cliente',short:'Atrasos',icon:CalendarClock},
     {key:'paid',label:'Pagos e concluídos',short:'Pagos',icon:CheckCheck},
     {key:'settings',label:'Configurações',short:'Ajustes',icon:Settings},
   ];
@@ -782,6 +789,9 @@ export default function Home({user}:{user:AuthUser}) {
                 {view === "analyses" && <AnalysisWorkspace onChanged={() => refresh().then(() => undefined)} />}
               </TabsContent>
               <TabsContent value="settings">{view === "settings" && <UserSettings me={{...user,active:1}}/>}</TabsContent>
+              <TabsContent value="payment-history">
+                {view === "payment-history" && <PaymentHistory />}
+              </TabsContent>
               <TabsContent value="paid">
                 <div className="resolved-heading">
                   <h2>Pagos e concluídos</h2>
@@ -888,8 +898,7 @@ export default function Home({user}:{user:AuthUser}) {
           <input aria-label="Buscar cliente para vincular na importação" placeholder="Buscar em todos os clientes por nome, código ou CPF/CNPJ" value={customerSearch} onChange={e=>searchCustomers(e.target.value)}/>
           {customerSearchError&&<p role="alert">{customerSearchError}</p>}
           <DialogDescription>
-            Selecione o relatório CSV. A carteira será sincronizada com os
-            títulos presentes no arquivo.
+            Use a lista completa de títulos em aberto. O sistema considera que os títulos ausentes saíram da cobrança.
           </DialogDescription>
           <label className="csv-upload">
             <Upload size={18} />
@@ -935,10 +944,12 @@ export default function Home({user}:{user:AuthUser}) {
                 </div>
               </div>
               <p className="import-excluded">
-                {importPreview.absent.length} título(s) ausentes serão excluídos
-                de Títulos e Cobranças.{" "}
+                {importPreview.absent.length > 0 && <>
+                  {importPreview.absent.length} título(s) sairão da cobrança. Em <b>Atrasos por cliente</b>, a data de hoje será uma estimativa.
+                  Se faltar um dia de importação, a baixa ficará <b>A conferir</b>, fora da média, até você informar a data real.{" "}
+                </>}
                 {importPreview.unlinked > 0 &&
-                  `${importPreview.unlinked} título(s) serão importados sem vínculo automático; você pode selecionar o cliente agora ou vincular depois.`}
+                  `${importPreview.unlinked} título(s) serão importados sem vínculo automático. Você pode selecionar o cliente agora ou vincular depois.`}
               </p>
               {importPreview.excluded > 0 && (
                 <p className="import-excluded">
@@ -1385,9 +1396,8 @@ export default function Home({user}:{user:AuthUser}) {
         <AlertDialogContent>
           <AlertDialogTitle>Excluir todos os títulos?</AlertDialogTitle>
           <AlertDialogDescription>
-            Todos os títulos financeiros, históricos e anexos vinculados serão
-            excluídos. As marcações por número do título, as tarefas e os clientes serão preservados. Esta ação não
-            pode ser desfeita.
+            Os cartões, eventos e anexos serão excluídos. Os registros de Atrasos por cliente serão preservados e os títulos em aberto ficarão fora da média.
+            As marcações, tarefas e clientes serão preservados. Esta ação não pode ser desfeita.
           </AlertDialogDescription>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={deleteAllBusy}>
