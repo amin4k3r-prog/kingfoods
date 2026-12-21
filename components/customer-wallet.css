@@ -1,0 +1,11 @@
+/* Keep the form and Save button reachable when the summary fills the screen. */
+@media (max-width: 900px), (max-height: 600px) {
+  .customer-editor.customer-editor-wide[data-slot="dialog-content"] {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .customer-editor-wide .customer-detail-body {
+    flex: none;
+    overflow: visible;
+  }
+}

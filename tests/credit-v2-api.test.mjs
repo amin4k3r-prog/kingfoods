@@ -11,7 +11,7 @@ test('API applies independent values, authenticates attribution, preserves histo
  CREATE TABLE analysis_events(id TEXT PRIMARY KEY,customer_id TEXT,analysis_id TEXT,event_type TEXT,from_state TEXT,to_state TEXT,responsible TEXT,note TEXT,occurred_at TEXT);
  CREATE TABLE audit_events(id TEXT PRIMARY KEY,user_id TEXT,user_name TEXT,action TEXT,entity_type TEXT,entity_id TEXT,details TEXT,occurred_at TEXT);`);
  globalThis.__creditDb={prepare(query){let args=[];return {bind(...values){args=values;return this},async first(){return sql.prepare(query).get(...args)??null},async all(){return {results:sql.prepare(query).all(...args)}},async run(){return sql.prepare(query).run(...args)}}},async batch(ops){sql.exec('BEGIN');try{for(const op of ops)await op.run();sql.exec('COMMIT')}catch(e){sql.exec('ROLLBACK');throw e}}};
- let source=readFileSync(new URL('../app/api/credit-assessment/route.ts',import.meta.url),'utf8').replace("import {requireUser} from '@/lib/auth';","const requireUser=async()=>({id:'u',name:'Analista',login:'analista'});").replace("import {db,failure,sameOrigin} from '@/lib/server';","const db=()=>globalThis.__creditDb;const failure=e=>Response.json({error:e.message},{status:400});const sameOrigin=()=>{};").replace("import {today} from '@/lib/board';","const today=()=> '2026-10-01';").replace("'@/lib/credit-policy'",JSON.stringify(new URL('../lib/credit-policy.ts',import.meta.url).href));
+ let source=readFileSync(new URL('../app/api/credit-assessment/route.ts',import.meta.url),'utf8').replace("import {requireUser} from '@/lib/auth';","const requireUser=async()=>({id:'u',name:'Analista',login:'analista'});").replace("import {db,failure,sameOrigin} from '@/lib/server';","const db=()=>globalThis.__creditDb;const failure=e=>Response.json({error:e.message},{status:400});const sameOrigin=()=>{};").replace("import {today} from '@/lib/board';","const today=()=> '2026-10-01';").replace("'@/lib/customer-registration.mjs'",JSON.stringify(new URL('../lib/customer-registration.mjs',import.meta.url).href)).replace("'@/lib/credit-policy'",JSON.stringify(new URL('../lib/credit-policy.ts',import.meta.url).href));
  const js=ts.transpileModule(source,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.ESNext}}).outputText;
  const api=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'));
  const get=async()=>await (await api.GET(new Request('https://test/api?id=c'))).json();
@@ -32,5 +32,10 @@ test('API applies independent values, authenticates attribution, preserves histo
  r=await post({input:selected,action:'apply',revision:(await get()).revision});assert.equal(r.status,200);assert.equal(sql.prepare('SELECT credit_limit FROM customers').get().credit_limit,30000);
  const notes=sql.prepare('SELECT notes FROM credit_analyses ORDER BY rowid DESC LIMIT 1').get().notes;
  const snapshot=JSON.parse(notes.slice(notes.indexOf('\n')+1));assert.equal(snapshot.input.latestPurchaseCount,1);assert.equal(snapshot.result.limit.availableCount,2);assert.equal(snapshot.result.limit.count,1);assert.match(snapshot.report,/2 disponíveis; 1 mais recentes/);
+ const draftId='12345678-90ab-42cd-8367-111111111111';
+ sql.prepare("UPDATE customers SET id=?,customer_code='TEMP-1234567890AB',name='Cliente sem nome · 1234567890AB',payer_name='Pagador'").run(draftId);
+ const provisional=await (await api.GET(new Request('https://test/api?id='+draftId))).json();
+ assert.equal(provisional.context.registrationComplete,false);
+ assert.deepEqual(provisional.context.missingRegistration,['Código do cliente','Nome do titular']);
  sql.close();delete globalThis.__creditDb;
 });

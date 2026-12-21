@@ -1,3 +1,4 @@
+import {allowsNameMatch,isTemporaryCode} from "./customer-registration.mjs";
 import { normalizeCustomerName, validTaxId } from "./policy";
 export type ReceivableImportRow = {
   document: string;
@@ -218,11 +219,12 @@ export function previewReceivablesCsv(
   const customersByName = new Map<string, typeof customers>();
   for (const customer of customers) {
     const code = String(customer.customer_code ?? "").trim();
-    if (code) {
+    if (code && !isTemporaryCode(code)) {
       const list = customersByCode.get(code) ?? [];
       list.push(customer);
       customersByCode.set(code, list);
     }
+    if (!allowsNameMatch(customer)) continue;
     const name = normalizeCustomerName(customer.name);
     const list = customersByName.get(name) ?? [];
     list.push(customer);
@@ -431,6 +433,7 @@ export function previewCustomersCsv(
       taxCustomer &&
       taxCustomer.customer_code &&
       taxCustomer.customer_code !== customer_code &&
+      !isTemporaryCode(taxCustomer.customer_code) &&
       !taxCustomer.customer_code.startsWith("LEGACY-")
     ) {
       preview.invalid.push({

@@ -4,7 +4,8 @@ import { readFileSync } from 'node:fs';
 import ts from 'typescript';
 
 const source = readFileSync(new URL('../lib/csv-import.ts', import.meta.url), 'utf8')
-  .replace('"./policy"', JSON.stringify(new URL('../lib/policy.ts', import.meta.url).href));
+  .replace('"./customer-registration.mjs"', JSON.stringify(new URL('../lib/customer-registration.mjs', import.meta.url).href))
+  .replace('"./policy"',  JSON.stringify(new URL('../lib/policy.ts', import.meta.url).href));
 const js = ts.transpileModule(source, {
   compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
 }).outputText;
