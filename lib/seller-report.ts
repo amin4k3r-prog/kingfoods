@@ -346,8 +346,13 @@ export function verifyChargeTypes(chosen:ReportTitle[],current:ReadonlyMap<strin
   }
 }
 
-function safeFilePart(value:string){
-  return value.normalize('NFC').replace(/[^a-zA-Z0-9À-ÿ]+/g,'-').slice(0,70).replace(/^-+|-+$/g,'');
+function customerFileBase(label:string){
+  const clean=label.normalize('NFC').replace(/[<>:"/\\|?*\p{Cc}\p{Cf}]+/gu,' ')
+    .replace(/\s+/g,' ').trim().replace(/\.pdf$/i,'');
+  // Reserve space for the extension and duplicate suffix without splitting UTF-8 characters.
+  const {read}=new TextEncoder().encodeInto(clean,new Uint8Array(240));
+  const base=clean.slice(0,read).replace(/^[. ]+|[. ]+$/g,'')||'Cliente';
+  return /^(con|prn|aux|nul|com[1-9]|lpt[1-9]) *(?:\.|$)/i.test(base)?'_'+base:base;
 }
 
 export async function buildSellerDownload(input:ReportTitle[],issued=new Date(),logo?:string,format:ReportFormat='customer',scope:ReportScope='overdue'){
@@ -359,22 +364,22 @@ export async function buildSellerDownload(input:ReportTitle[],issued=new Date(),
     return {name:'King-Foods-Consolidado-Uso-Interno-'+day+'.pdf',type:'application/pdf',bytes:consolidatedPdf(rows,groups,issued,scope,logo)};
   }
   if(groups.size===1){
-    const name=safeFilePart(rows[0].clientLabel)||'Cliente';
-    return {name:'King-Foods-'+name+'-'+day+'.pdf',type:'application/pdf',bytes:customerPdf(rows,issued,logo)};
+    return {name:customerFileBase(rows[0].clientLabel)+'.pdf',type:'application/pdf',bytes:customerPdf(rows,issued,logo)};
   }
 
   const {zipSync}=await import('fflate');
   const files:Record<string,Uint8Array>={};
-  let index=0;
-  for(const titles of groups.values()){
-    const first=titles[0];
-    const name=safeFilePart(first.clientLabel)||'Cliente';
-    const ref=safeFilePart(first.customer_code||first.document||first.title);
-    const number=String(++index).padStart(3,'0');
-    // A sequence number keeps same-name customers from overwriting each other.
-    const filename=[number,'King-Foods',name,ref,day].filter(Boolean).join('-')+'.pdf';
+  const statements=Array.from(groups.values(),titles=>({titles,name:customerFileBase(titles[0].clientLabel)}));
+  // Reserve actual names like "Loja (2)" before numbering duplicates, even on Windows.
+  const copies=new Map(statements.map(({name})=>[name.toUpperCase(),0]));
+  for(const [index,{titles,name}] of statements.entries()){
+    const key=name.toUpperCase();
+    let copy=(copies.get(key)??0)+1;
+    while(copy>1&&copies.has(key+' ('+copy+')')) copy++;
+    copies.set(key,copy);
+    const filename=copy===1?name+'.pdf':name+' ('+copy+').pdf';
     files[filename]=customerPdf(titles,issued,logo);
-    if(index%20===0) await new Promise(resolve=>setTimeout(resolve,0));
+    if((index+1)%20===0) await new Promise(resolve=>setTimeout(resolve,0));
   }
   return {name:'King-Foods-Cobrancas-'+day+'.zip',type:'application/zip',bytes:zipSync(files,{level:1})};
 }
