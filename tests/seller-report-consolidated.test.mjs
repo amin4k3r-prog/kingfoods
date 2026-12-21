@@ -27,7 +27,7 @@ test('a single internal PDF groups selected open titles and reconciles all balan
   assert.match(pdf,/^%PDF-.*USO INTERNO.*Títulos em aberto/s);
   assert.match(pdf,/TOTAL SELECIONADO.*R\$ 110,00.*VENCIDOS.*R\$ 55,00.*EM DIA.*R\$ 55,00/s);
   assert.match(pdf,/Gerado em 18\/12\/2026.*TÍTULO.*EMISSÃO.*VENCIMENTO.*SITUAÇÃO/s);
-  assert.match(pdf,/Loja Sul.*SUBTOTAL.*R\$ 44,00.*NF-04.*11\/11\/2026.*18\/11\/2026.*Vencido · 30 dias/s);
+  assert.match(pdf,/Loja Sul.*SUBTOTAL.*R\$ 44,00.*NF-04.*11\/11\/2026.*18\/11\/2026.*Vencido · 22 dias úteis/s);
   assert.match(pdf,/Mercado Central.*SUBTOTAL.*R\$ 66,00.*NF-03.*05\/12\/2026.*19\/12\/2026.*A vencer.*NF-02.*—.*Vence hoje.*NF-01.*—.*Vencido · 1 dia/s);
   assert.doesNotMatch(pdf,/VENDEDOR|Ana Lima|Vendas Norte|CLI-999/);
   assert.doesNotMatch(pdf,/previsão de pagamento|comprovante|\b0 dias/);

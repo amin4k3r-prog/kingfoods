@@ -1,5 +1,6 @@
-// The observation day is always the server's local business date, not a filename
-// or a browser clock. Compare calendar days, including weekends, per installment.
+import {previousWeekday} from './business-days.mjs';
+
+// Preserve the actual observation date even when an extra CSV arrives on a weekend.
 const calendar = new Intl.DateTimeFormat('en-CA', {
   timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit',
 });
@@ -24,13 +25,15 @@ export function observedTitles(d:D1Database,documents:string[],at:string) {
 
 export function closedTitles(d:D1Database,ids:string[],at:string) {
   const day=observationDay(at);
-  const consecutive="h.status='open' AND h.last_seen_on IN (obs.day,date(obs.day,'-1 day'))";
+  // Friday to Monday is consecutive. A Thursday observation followed by
+  // a Saturday import still missed Friday and needs review.
+  const consecutive="h.status='open' AND h.last_seen_on BETWEEN obs.previous AND obs.day";
   return d.prepare(`${snapshot} h.last_seen_on,obs.day,
     CASE WHEN ${consecutive} THEN obs.day END,
     CASE WHEN ${consecutive} THEN 'estimated' ELSE 'pending' END,?
-    ${sources} CROSS JOIN (SELECT ? AS day) obs
+    ${sources} CROSS JOIN (SELECT ? AS day, ? AS previous) obs
     WHERE c.id IN (SELECT value FROM json_each(?)) AND c.kind='title' AND c.paid=0 AND c.archived_at IS NULL
-    ${sync} RETURNING status`).bind(at,day,JSON.stringify(ids));
+    ${sync} RETURNING status`).bind(at,day,previousWeekday(day),JSON.stringify(ids));
 }
 
 // Editing a card isn't a CSV observation. Preserve a previously reviewed payment

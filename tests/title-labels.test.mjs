@@ -24,7 +24,7 @@ function moduleUrl(path) {
   let js = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText;
   js = js.replace(/from\s+['"]([^'"]+)['"]/g, (match, specifier) => {
     const file = specifier.startsWith('@/') ? resolve(root, specifier.slice(2)) : resolve(dirname(path), specifier);
-    return `from ${JSON.stringify(moduleUrl(file + '.ts'))}`;
+    return `from ${JSON.stringify(moduleUrl(file.endsWith('.mjs') ? file : file + '.ts'))}`;
   });
   const url = dataUrl(js); cache.set(path, url); return url;
 }

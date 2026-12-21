@@ -33,7 +33,7 @@ test('PDF shows the original document, its issue date, due date and report gener
 
 test('the statement contains only the customer and no internal sales information',()=>{
   const pdf=readPdf([row('DOC1','2026-09-01','Ana'),row('DOC2','2026-10-01','João')]);
-  assert.match(pdf,/Cliente Teste.*R\$ 200,00.*DOC2.*1 dia.*DOC1.*31 dias/s);
+  assert.match(pdf,/Cliente Teste.*R\$ 200,00.*DOC2.*1 dia útil.*DOC1.*23 dias úteis/s);
   assert.match(pdf,/previsão de pagamento.*comprovante/s);
   assert.doesNotMatch(pdf,/Ana|João|vendedor|relatório de cobrança|uso interno|primeiro contato|mensagens para o cliente/i);
 });
@@ -74,6 +74,24 @@ test('TODOS merges sellers in descending due date order and permits filtering',(
   assert.deepEqual(filterSellerTitles(selection,'').map(r=>r.id),['DOC-NEW','DOC-MIDDLE','DOC-OLD']);
   assert.deepEqual(filterSellerTitles(selection,'Ana').map(r=>r.id),['DOC-NEW','DOC-MIDDLE']);
   assert.deepEqual(selectedSellerTitles(selection,new Set()),[]);
+});
+
+test('weekends freeze delays and the PDF retains the original due dates after deferral', async()=>{
+  const titles=['2026-12-17','2026-12-18','2026-12-19','2026-12-20'].map(d=>row('NF'+d.slice(-2),d));
+  for(const day of ['2026-12-19','2026-12-20']){
+    const all=prepareSellerTitles(titles,day,'open');
+    assert.deepEqual(all.map(r=>[r.id,r.days,r.status]),[
+      ['NF20',0,'A vencer'],['NF19',0,'A vencer'],['NF18',0,'Em dia'],['NF17',1,'Vencido'],
+    ]);
+    assert.deepEqual(prepareSellerTitles(titles,day).map(r=>r.id),['NF17']);
+  }
+  const monday=prepareSellerTitles(titles,'2026-12-21','open');
+  assert.deepEqual(monday.map(r=>[r.days,r.status]),[[0,'Vence hoje'],[0,'Vence hoje'],[1,'Vencido'],[2,'Vencido']]);
+  for(const format of ['customer','consolidated']){
+    const pdf=decodePdf((await buildSellerDownload(monday,new Date('2026-12-21T14:00:00Z'),undefined,format,'open')).bytes);
+    assert.match(pdf,/NF20.*20\/12\/2026.*Vence hoje.*NF19.*19\/12\/2026.*Vence hoje.*NF18.*Vencido · 1 dia útil.*NF17.*Vencido · 2 dias úteis/s);
+  }
+  assert.deepEqual(prepareSellerTitles(titles,'2026-12-22').map(r=>r.days),[1,1,2,3]);
 });
 
 test('report search matches names without accents, customer codes and titles within the seller filter',()=>{

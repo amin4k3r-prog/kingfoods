@@ -24,6 +24,7 @@ test('seller report defaults to overdue and includes all unpaid titles only for 
     UPDATE cards SET charge_type='Débito em conta' WHERE id='future';
   `);
   globalThis.__sellerReportDb = {
+    day: '2026-10-02',
     prepare(query) {
       const statement = sql.prepare(query);
       return { bind: (...args) => ({ all: () => ({ results: statement.all(...args) }) }) };
@@ -35,7 +36,8 @@ test('seller report defaults to overdue and includes all unpaid titles only for 
     .replace("import {db,failure} from '@/lib/server';", `
       const db = () => globalThis.__sellerReportDb;
       const failure = e => Response.json({ error: e.message }, { status: e.message === 'Unauthenticated' ? 401 : 400 });`)
-    .replace("import {reportDay} from '@/lib/seller-report';", "const reportDay = () => '2026-10-02';");
+    .replace("import {reportDay} from '@/lib/seller-report';", "const reportDay = () => globalThis.__sellerReportDb.day;")
+    .replace("'@/lib/business-days.mjs'",JSON.stringify(new URL('../lib/business-days.mjs',import.meta.url).href));
   const js = ts.transpileModule(source, {
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
   }).outputText;
@@ -58,6 +60,15 @@ test('seller report defaults to overdue and includes all unpaid titles only for 
   assert.equal(open[1].issue_date, null);
   assert.equal(open[1].customer_id, null);
   assert.equal(open[2].customer_name, 'Mercado Teste');
+  sql.exec("INSERT INTO cards(id,due,kind,paid,amount) VALUES ('sunday','2026-10-04','title',0,2000)");
+  for(const day of ['2026-10-03','2026-10-04','2026-10-05','2026-10-06']){
+    globalThis.__sellerReportDb.day=day;
+    const all=['overdue','today','future','sunday'];
+    const expected=day==='2026-10-06'?all:day==='2026-10-05'?all.slice(0,2):all.slice(0,1);
+    assert.deepEqual(ids(await getRows('')),expected,day);
+    assert.deepEqual(ids(await getRows('?scope=open')),all,day);
+  }
+  sql.exec("DELETE FROM cards WHERE id='sunday'");
   sql.exec("UPDATE cards SET paid=1 WHERE id='today'");
   assert.deepEqual(ids(await getRows('?scope=open')), ['overdue', 'future']);
 });

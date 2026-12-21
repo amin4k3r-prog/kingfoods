@@ -2,7 +2,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import {
   Plus,
   ArrowUpRight,
@@ -60,7 +60,7 @@ import {
   Customer,
   TitleEvent,
   today,
-  daysLate,
+  cardAge,
   money,
 } from "@/lib/board";
 import {
@@ -73,6 +73,7 @@ import { columnDays, inDayColumn } from "@/lib/columns";
 import { TitleLabelBadge, TitleLabelDialog } from "@/components/title-label";
 import { titleDocumentKey, type TitleLabel } from "@/lib/title-labels";
 import { ChargeTypeBadge } from "@/components/charge-type";
+import { dueForAge, isWeekend } from "@/lib/business-days.mjs";
 import { chargeType } from "@/lib/charge-type.mjs";
 import { DueBands } from "@/components/due-bands";
 import { DashboardMetrics } from "@/components/dashboard-metrics";
@@ -329,11 +330,7 @@ export default function Home({user}:{user:AuthUser}) {
   }, [refresh]);
   const open = (c?: Card, d?: number) => {
     const b = c ? { ...c } : blank();
-    if (d !== undefined) {
-      const dt = new Date(today() + "T12:00:00Z");
-      dt.setUTCDate(dt.getUTCDate() - d);
-      b.due = dt.toISOString().slice(0, 10);
-    }
+    if (d !== undefined) b.due = dueForAge(today(), d);
     setTitleEvents([]);
     searchCustomers('');
     setEdit(b);
@@ -524,6 +521,9 @@ export default function Home({user}:{user:AuthUser}) {
     .toLocaleLowerCase("pt-BR");
   const openTitles = pendingTitles(cards),
     taskCards = unpaid.filter((c) => c.kind === "task");
+  const weekend = isWeekend(now);
+  const ages = useMemo(() => new Map(cards.map(card => [card.id,cardAge(card,now)])), [cards,now]);
+  const age = (card: Card) => ages.get(card.id) ?? cardAge(card,now);
   const matchesTitle = (c: Card) => {
     if (!normalizedQuery) return true;
     const customer = c.customer_id ? customerById.get(c.customer_id) : null;
@@ -532,7 +532,7 @@ export default function Home({user}:{user:AuthUser}) {
       ? "arquivado"
       : c.paid
         ? "pago"
-        : daysLate(c.due, now) > 0
+        : age(c) > 0
           ? "vencido"
           : "aberto";
     const payment = c.kind === "title" ? chargeType(c.charge_type).label : "";
@@ -543,10 +543,10 @@ export default function Home({user}:{user:AuthUser}) {
       .includes(normalizedQuery);
   };
   const period=periods.find(p=>p.key===dueFilter);
-  const visibleTitles = openTitles.filter(c=>matchesTitle(c) && matchesPeriod(daysLate(c.due,now),dueFilter));
+  const visibleTitles = openTitles.filter(c=>matchesTitle(c) && matchesPeriod(age(c),dueFilter));
   const visiblePaid = paid.filter(matchesTitle),
     visibleArchived = archived.filter(matchesTitle);
-  const visibleTaskCards = period ? [] : taskCards.filter(c=>matchesPeriod(daysLate(c.due,now),dueFilter)).filter(
+  const visibleTaskCards = period ? [] : taskCards.filter(c=>matchesPeriod(age(c),dueFilter)).filter(
     (c) =>
       !normalizedQuery ||
       `${c.title} ${c.notes}`
@@ -563,21 +563,21 @@ export default function Home({user}:{user:AuthUser}) {
       caption: "Próximos vencimentos",
       tone: "gold",
       day: -1,
-      cards: kanbanCards.filter((c) => daysLate(c.due, now) < 0 && daysLate(c.due, now) !== -2),
+      cards: kanbanCards.filter((c) => age(c) < 0 && age(c) !== -2),
     },
     {
       label: "D-2",
       caption: "Lembrete de vencimento",
       tone: "reminder",
       day: -2,
-      cards: kanbanCards.filter((c) => daysLate(c.due, now) === -2),
+      cards: kanbanCards.filter((c) => age(c) === -2),
     },
     {
-      label: "Hoje",
-      caption: "Vence hoje",
+      label: weekend ? "D+0" : "Hoje",
+      caption: weekend ? "Títulos de sexta e tarefas de hoje" : "Vence hoje",
       tone: "today",
       day: 0,
-      cards: kanbanCards.filter((c) => daysLate(c.due, now) === 0),
+      cards: kanbanCards.filter((c) => age(c) === 0),
     },
     ...days.map((day, i) => {
       return {
@@ -586,7 +586,7 @@ export default function Home({user}:{user:AuthUser}) {
         tone: "late",
         day,
         cards: kanbanCards.filter((c) =>
-          inDayColumn(daysLate(c.due, now), day, days[i + 1]),
+          inDayColumn(age(c), day, days[i + 1]),
         ),
       };
     }),
@@ -752,7 +752,7 @@ export default function Home({user}:{user:AuthUser}) {
                 <div className="kf-toolbar">
                   <div className="kf-title"><ClipboardList size={18} aria-hidden="true"/><h2>Quadro de vencimentos</h2><span>{loaded?kanbanCards.length:'—'}</span></div>
                   <div className="kf-filters" role="group" aria-label="Filtrar por vencimento">
-                    {([['all','Todos'],['future','A vencer'],['today','Hoje'],['overdue','Vencidos']] as const).map(([key,label])=>
+                    {([['all','Todos'],['future','A vencer'],['today',weekend?'D+0':'Hoje'],['overdue','Vencidos']] as const).map(([key,label])=>
                       <button key={key} type="button" aria-pressed={key===dueFilter||(key==='overdue'&&!!period)} onClick={()=>setDueFilter(key)}>{label}</button>)}
                   </div>
                   <button type="button" className="secondary-button" onClick={() => {
@@ -856,7 +856,7 @@ export default function Home({user}:{user:AuthUser}) {
               </TabsContent>
               <footer>
                 <span>{searchable?updateLabel:'King Foods'}</span>
-                <span>Dias corridos · Horário de Brasília</span>
+                <span>Atrasos de segunda a sexta · Horário de Brasília</span>
               </footer>
             </div>
           </div>
@@ -865,7 +865,7 @@ export default function Home({user}:{user:AuthUser}) {
       <Dialog open={columnOpen} onOpenChange={value => { if (!columnBusy) setColumnOpen(value); }}>
         <DialogContent className="editor">
           <DialogTitle>Nova coluna D+</DialogTitle>
-          <DialogDescription>Defina a partir de quantos dias de atraso os títulos entram nesta coluna. Eles permanecem nela até a próxima coluna.</DialogDescription>
+          <DialogDescription>Defina a partir de quantos dias úteis de atraso os títulos entram nesta coluna. Eles permanecem nela até a próxima coluna.</DialogDescription>
           <form onSubmit={async e => {
             e.preventDefault();
             const day = Number(columnDay);
@@ -879,7 +879,7 @@ export default function Home({user}:{user:AuthUser}) {
             } catch (error) { setColumnError((error as Error).message); }
             finally { setColumnBusy(false); }
           }}>
-            <label className="new-column-field" htmlFor="column-day">Dias de atraso (D+)
+            <label className="new-column-field" htmlFor="column-day">Dias úteis de atraso (D+)
               <input id="column-day" type="number" min="1" max="3650" step="1" required value={columnDay} disabled={columnBusy} onChange={e => setColumnDay(e.target.value)} />
             </label>
             {columnError && <p className="error" role="alert">{columnError}</p>}
@@ -945,8 +945,8 @@ export default function Home({user}:{user:AuthUser}) {
               </div>
               <p className="import-excluded">
                 {importPreview.absent.length > 0 && <>
-                  {importPreview.absent.length} título(s) sairão da cobrança. Em <b>Atrasos por cliente</b>, a data de hoje será uma estimativa.
-                  Se faltar um dia de importação, a baixa ficará <b>A conferir</b>, fora da média, até você informar a data real.{" "}
+                  {importPreview.absent.length} título(s) sairão da cobrança. O sistema usa hoje como data estimada de pagamento.
+                  De sexta a segunda, a importação é consecutiva. Se faltar um dia útil, a baixa ficará <b>A conferir</b> e fora da média.{" "}
                 </>}
                 {importPreview.unlinked > 0 &&
                   `${importPreview.unlinked} título(s) serão importados sem vínculo automático. Você pode selecionar o cliente agora ou vincular depois.`}

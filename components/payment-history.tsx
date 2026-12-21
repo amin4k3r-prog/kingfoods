@@ -197,7 +197,7 @@ function History({customer}: {customer: PaymentCustomer}) {
         <div className="ph-message">{pending ? 'Nenhuma baixa pendente de conferência.' : 'Ainda não há títulos para este cliente.'}</div>}
       <Pagination page={data.page} pages={data.pages} change={n => {setPage(n); setNotice('');}}/>
     </section>
-    <p className="ph-help">A média inclui pagamentos confirmados e estimados, em dias corridos. Pagamentos em dia contam como zero. Com importações diárias, o sistema usa a data em que o título saiu da lista como estimativa de pagamento. Se faltar um dia, a baixa fica fora da média até a conferência.</p>
+    <p className="ph-help">O atraso conta de segunda a sexta. Títulos que vencem no fim de semana podem ser pagos até segunda sem atraso. A média inclui pagamentos confirmados e estimados, com zero para os pagos em dia. Se faltar a importação de um dia útil, a baixa fica fora da média até a conferência.</p>
     {editing && <ReviewPayment customer={customer} row={editing} today={data.today}
       close={reload => {setEditing(null); if (reload) refresh();}}
       saved={() => {setEditing(null); setNotice('Histórico atualizado.'); refresh();}}/>}
