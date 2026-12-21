@@ -186,18 +186,48 @@ test('one recipient always gets a newest-first PDF even when input is reversed',
   const single=selectedSellerTitles(selection,new Set(['DOC-OLD','DOC-NEW']));
   const file=await buildSellerDownload([...single].reverse(),issued);
   assert.equal(file.type,'application/pdf');
+  assert.equal(file.name,'Cliente Teste.pdf');
   assert.match(decodePdf(file.bytes),/DOC-NEW.*DOC-OLD/s);
   assert.doesNotMatch(decodePdf(file.bytes),/DOC-MIDDLE/);
 });
 
+test('customer PDFs use just the displayed name, both directly and in a ZIP',async()=>{
+  const a={...selection[0],customer_name:'Empório São José & Filhos'};
+  const b={...selection[1],customer_name:null,customer:'Mercado Central - Loja 2'};
+  const single=await buildSellerDownload([a],issued);
+  assert.equal(single.name,'Empório São José & Filhos.pdf');
+  const zip=await buildSellerDownload([a,b],issued);
+  assert.equal(zip.name,'King-Foods-Cobrancas-2026-10-02.zip');
+  const files=unzipSync(zip.bytes);
+  assert.deepEqual(Object.keys(files),[single.name,'Mercado Central - Loja 2.pdf']);
+  assert.deepEqual(files[single.name],single.bytes);
+});
+
 test('unlinked titles with identical names stay separate and filenames are safe',async()=>{
-  const unlinked=selection.map(x=>({...x,customer_id:null,clientLabel:'../Cliente / Teste',customer_code:null}));
+  const unlinked=selection.map(x=>({...x,customer_id:null,customer_name:'../Cliente / Teste',customer_code:null}));
   const files=unzipSync((await buildSellerDownload(unlinked,issued)).bytes);
-  assert.equal(Object.keys(files).length,3);
+  assert.deepEqual(Object.keys(files),['Cliente Teste.pdf','Cliente Teste (2).pdf','Cliente Teste (3).pdf']);
   for(const [name,bytes] of Object.entries(files)){
     assert.doesNotMatch(name,/[\\/]/);
     assert.equal(decodePdf(bytes).match(/DOC-(NEW|OLD|MIDDLE)/g)?.length,1);
   }
+});
+
+test('ZIP entries stay distinct on case-insensitive systems and respect existing suffixes',async()=>{
+  const names=['Loja','LOJA','Loja (2)'];
+  const input=selection.map((r,i)=>({...r,customer_id:String(i),customer_name:names[i]}));
+  const files=unzipSync((await buildSellerDownload(input,issued)).bytes);
+  assert.deepEqual(Object.keys(files),['Loja.pdf','LOJA (3).pdf','Loja (2).pdf']);
+});
+
+test('single PDFs keep a usable filename for unusual customer labels',async()=>{
+  const file=customer_name=>buildSellerDownload([{...selection[0],customer_name}],issued);
+  assert.equal((await file('  São João.PDF  ')).name,'São João.pdf');
+  assert.equal((await file('.. / : * ? | \\')).name,'Cliente.pdf');
+  assert.equal((await file('NUL')).name,'_NUL.pdf');
+  const long=await file('A'+'ç'.repeat(160));
+  assert.ok(Buffer.byteLength(long.name)<=255);
+  assert.match(long.name,/^Aç+\.pdf$/);
 });
 
 test('a changed customer or missing title stops the download',async()=>{
