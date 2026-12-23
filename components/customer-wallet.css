@@ -1,3 +1,7 @@
+.customer-title-row > span {min-width:0;overflow-wrap:anywhere}
+.customer-title-dates {
+  display:flex;flex-wrap:wrap;gap:3px 16px;font-variant-numeric:tabular-nums;
+}
 /* Keep the form and Save button reachable when the summary fills the screen. */
 @media (max-width: 900px), (max-height: 600px) {
   .customer-editor.customer-editor-wide[data-slot="dialog-content"] {

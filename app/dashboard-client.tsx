@@ -85,6 +85,7 @@ import { PaymentHistory } from "@/components/payment-history";
 import { AnalysisWorkspace } from "@/components/analysis-workspace";
 import { UserSettings } from "@/components/user-settings";
 import { SellerReportDialog } from '@/components/seller-report-dialog';
+import { reportIssueDate } from '@/lib/seller-report';
 import type { AuthUser } from "@/lib/auth";
 import { readApiResponse } from "@/lib/api-response";
 const blank = () => ({
@@ -215,6 +216,7 @@ export default function Home({user}:{user:AuthUser}) {
   const searchRef=useRef<HTMLInputElement>(null);
   const boardRef=useRef<HTMLDivElement>(null);
   const searchable=view==='tasks'||view==='paid';
+  const savedCard = edit?.id ? cards.find(card => card.id === edit.id) : undefined;
   useEffect(()=>{
     function shortcut(event:KeyboardEvent){
       if (!(event.ctrlKey||event.metaKey) || event.key.toLowerCase()!=='k' || !searchRef.current ||
@@ -388,7 +390,10 @@ export default function Home({user}:{user:AuthUser}) {
     };
     setBusy(true);
     try {
-      const r = await post<{id:string}>("/api/board",{ action: "save", card: draft });
+      const r = await post<{id:string}>("/api/board",{
+        action: "save",
+        card: { ...draft, issue_date: edit.kind === "title" && !savedCard?.issue_date ? edit.issue_date : undefined },
+      });
       setEdit({ ...draft, id: r.id });
       for (const file of pending) {
         const form = new FormData();
@@ -528,6 +533,7 @@ export default function Home({user}:{user:AuthUser}) {
     if (!normalizedQuery) return true;
     const customer = c.customer_id ? customerById.get(c.customer_id) : null;
     const due = c.due.split("-").reverse().join("/");
+    const issue = c.kind === "title" && c.issue_date ? reportIssueDate(c.issue_date) + " " + c.issue_date : "";
     const status = c.archived_at
       ? "arquivado"
       : c.paid
@@ -536,7 +542,7 @@ export default function Home({user}:{user:AuthUser}) {
           ? "vencido"
           : "aberto";
     const payment = c.kind === "title" ? chargeType(c.charge_type).label : "";
-    return `${c.document ?? c.title} ${payment} ${c.label?.text ?? ""} ${customer?.customer_code ?? ""} ${customer?.name ?? c.customer ?? ""} ${customer?.tax_id ?? ""} ${customer?.tax_id?.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/, "$1.$2.$3/$4-$5") ?? ""} ${status} ${due} ${c.due}`
+    return `${c.document ?? c.title} ${payment} ${c.label?.text ?? ""} ${customer?.customer_code ?? ""} ${customer?.name ?? c.customer ?? ""} ${customer?.tax_id ?? ""} ${customer?.tax_id?.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/, "$1.$2.$3/$4-$5") ?? ""} ${status} ${due} ${c.due} ${issue}`
       .normalize("NFD")
       .replace(/[\u0300-\u036f]/g, "")
       .toLocaleLowerCase("pt-BR")
@@ -629,7 +635,7 @@ export default function Home({user}:{user:AuthUser}) {
                   : c.customer || "Sem vínculo"}
               </span>
               <span>
-                <b>Número:</b> {c.document}
+                <b>Emissão</b> {reportIssueDate(c.issue_date)}
               </span>
             </div>
           )}
@@ -642,7 +648,7 @@ export default function Home({user}:{user:AuthUser}) {
           <div className="card-meta">
             <span>
               <CalendarDays size={14} />
-              {c.due.split("-").reverse().slice(0, 2).join("/")}
+              {c.kind === "title" ? "Vencimento " + c.due.split("-").reverse().join("/") : c.due.split("-").reverse().slice(0, 2).join("/")}
             </span>
             <span>
               <Paperclip size={14} />
@@ -833,8 +839,9 @@ export default function Home({user}:{user:AuthUser}) {
                                 ? `#${customerById.get(c.customer_id)?.customer_code ?? ""} · ${customerById.get(c.customer_id)?.name ?? c.customer ?? ""}`
                                 : c.customer || "Sem vínculo"}
                             </span>
+                            <span><b>Emissão</b> {reportIssueDate(c.issue_date)}</span>
                             <span>
-                              <b>Vencimento:</b>{" "}
+                              <b>Vencimento</b>{" "}
                               {c.due.split("-").reverse().join("/")}
                             </span>
                             <span>
@@ -964,7 +971,7 @@ export default function Home({user}:{user:AuthUser}) {
                     .slice(currentImportLinkPage * 10, (currentImportLinkPage + 1) * 10)
                     .map((row) => (
                       <div key={row.document}>
-                        Título #{row.document}
+                        Título #{row.document} · Emissão {reportIssueDate(row.issue_date)}
                         <ChargeTypeBadge value={row.charge_type} />
                         <input aria-label={`Buscar cliente do título ${row.document}`} placeholder="Buscar em todos os clientes por nome, código ou CPF/CNPJ" value={customerSearch} onChange={e=>searchCustomers(e.target.value)}/>
                         {customerPagination()}
@@ -1052,7 +1059,7 @@ export default function Home({user}:{user:AuthUser}) {
                               : row.customer}
                           </td>
                           <td>{row.document}<ChargeTypeBadge value={row.charge_type} /></td>
-                          <td>{row.issue_date?.split("-").reverse().join("/") ?? "—"}</td>
+                          <td>{reportIssueDate(row.issue_date)}</td>
                           <td>{row.due.split("-").reverse().join("/")}</td>
                           <td>{money(row.amount)}</td>
                         </tr>
@@ -1126,14 +1133,13 @@ export default function Home({user}:{user:AuthUser}) {
           <DialogDescription>
             Notas, vencimento e arquivos. Tudo no mesmo lugar.
           </DialogDescription>
-          {edit?.id && edit.kind === 'title' && (() => {
-            const saved = cards.find(card => card.id === edit.id);
-            return saved ? <div className="title-label-detail">
-              <ChargeTypeBadge value={saved.charge_type} />
-              <TitleLabelBadge label={saved.label}/>
-              {labelButton(saved)}
-            </div> : null;
-          })()}
+          {edit?.kind === 'title' && savedCard && (
+            <div className="title-label-detail">
+              <ChargeTypeBadge value={savedCard.charge_type} />
+              <TitleLabelBadge label={savedCard.label}/>
+              {labelButton(savedCard)}
+            </div>
+          )}
           {edit && (
             <form onSubmit={save}>
               <label>
@@ -1168,6 +1174,28 @@ export default function Home({user}:{user:AuthUser}) {
                     </SelectContent>
                   </Select>
                 </label>
+                {edit.kind === "title" && <>
+                  <label>
+                    Número único do título
+                    <input
+                      required
+                      maxLength={200}
+                      value={edit.document ?? ""}
+                      onChange={(e) => setEdit({ ...edit, document: e.target.value })}
+                      placeholder="Número ou Documento do CSV"
+                    />
+                  </label>
+                  <label>
+                    Data de emissão
+                    <input
+                      type="date"
+                      readOnly={!!savedCard?.issue_date}
+                      max={savedCard?.issue_date ? undefined : edit.due}
+                      value={savedCard?.issue_date || edit.issue_date || ""}
+                      onChange={(e) => setEdit({ ...edit, issue_date: e.target.value || null })}
+                    />
+                  </label>
+                </>}
                 <label>
                   Vencimento
                   <input
@@ -1178,20 +1206,6 @@ export default function Home({user}:{user:AuthUser}) {
                   />
                 </label>
               </div>
-              {edit.kind === "title" && (
-                <label>
-                  Número único do título
-                  <input
-                    required
-                    maxLength={200}
-                    value={edit.document ?? ""}
-                    onChange={(e) =>
-                      setEdit({ ...edit, document: e.target.value })
-                    }
-                    placeholder="Número ou Documento do CSV"
-                  />
-                </label>
-              )}
               {edit.kind === "title" && (
                 <label>
                   Cliente vinculado

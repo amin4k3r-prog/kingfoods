@@ -291,3 +291,60 @@ test('manual edits do not manufacture CSV observations and renaming never fabric
   await sync([row('Z')]);
   assert.deepEqual(dates(history('Y')), ['pending', null, '2026-12-22', null]);
 });
+
+test('manual titles accept an optional issue date, including completion after creation', async t => {
+  const { card, history } = setup(t);
+  const manual = { document:'A', title:'A', amount:7200, due:'2026-12-21', customer_id:'c', kind:'title', notes:'' };
+  await edit({ action:'save', card:{ ...manual, issue_date:manual.due } });
+  assert.equal(card('A').issue_date, manual.due);
+  assert.equal(history('A').issue_date, manual.due);
+  const { id } = await edit({ action:'save', card:{ ...manual, document:'B', issue_date:'' } });
+  assert.equal(card('B').issue_date, null);
+  const update = { ...manual, id, document:'B' };
+  await edit({ action:'save', card:{ ...update, issue_date:'2024-02-29' } });
+  await edit({ action:'save', card:{ ...update, notes:'Ligar' } });
+  assert.equal(card('B').issue_date, '2024-02-29');
+  assert.equal(history('B').issue_date, '2024-02-29');
+  assert.deepEqual(dates(history('B')), ['open', null, null, null]);
+  assert.equal((await post(board,{ action:'save', card:{ ...update, document:'A' } })).status, 400);
+});
+
+test('manual issue dates reject invalid days and dates after maturity without changing the ledger', async t => {
+  const { card, history } = setup(t);
+  const manual = { document:'A', title:'A', amount:7200, due:'2026-12-21', customer_id:'c', kind:'title', notes:'' };
+  for (const issue_date of ['2026-02-29', '2026-12-22', '01/12/2026', ['2026-12-01']]) {
+    const response = await post(board,{ action:'save', card:{ ...manual, issue_date } });
+    assert.equal(response.status, 400);
+    assert.match((await response.json()).error, /emissão/);
+  }
+  assert.equal(card('A'), undefined);
+  assert.equal(history('A'), undefined);
+});
+
+test('a manual save cannot replace an imported issue date, even across a concurrent CSV update', async t => {
+  const { db, card, history } = setup(t);
+  await sync([row('A',{issue_date:null})]);
+  const stale = card('A');
+  db.beforeBatch = () => sync([row('A')]);
+  await edit({ action:'save', card:{ ...stale, issue_date:'2026-11-11' } });
+  assert.equal(card('A').issue_date, '2026-12-01');
+  await edit({ action:'save', card:{ ...stale, notes:'Ligar' } });
+  assert.equal(history('A').issue_date, '2026-12-01');
+  await sync([row('A',{issue_date:'2026-12-21'})]);
+  await edit({ action:'save', card:{ ...card('A'), notes:'Conferir documento' } });
+  assert.equal(card('A').notes, 'Conferir documento');
+  assert.equal(history('A').issue_date, '2026-12-21');
+});
+
+test('tasks never inherit an issue date from a title', async t => {
+  const { sql, card, history } = setup(t);
+  const task = { title:'Ligar', kind:'task', notes:'', due:'2026-12-22', issue_date:'2026-12-01', amount:0 };
+  const issue = id => sql.prepare('SELECT issue_date FROM cards WHERE id=?').get(id).issue_date;
+  const created = await edit({ action:'save', card:task });
+  assert.equal(issue(created.id), null);
+  await sync([row('A')]);
+  const id = card('A').id;
+  await edit({ action:'save', card:{ ...task, id } });
+  assert.equal(issue(id), null);
+  assert.equal(history('A').issue_date, '2026-12-01');
+});

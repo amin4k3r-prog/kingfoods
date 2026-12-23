@@ -98,6 +98,7 @@ function ReviewPayment({customer, row, today, close, saved}: {
       <DialogTitle>Conferir pagamento</DialogTitle>
       <DialogDescription>{customer.name} · Título {row.document} · {money(row.amount)}</DialogDescription>
       <dl className="ph-dates">
+        <div><dt>Emissão</dt><dd>{date(row.issue_date)}</dd></div>
         <div><dt>Vencimento</dt><dd>{date(row.due)}</dd></div>
         <div><dt>Última vez em aberto</dt><dd>{date(row.last_seen_on)}</dd></div>
         <div><dt>Baixa observada</dt><dd>{date(row.closed_on)}</dd></div>
@@ -133,7 +134,8 @@ function ReviewPayment({customer, row, today, close, saved}: {
 function PaymentTable({rows, review}: {rows: PaymentRow[]; review: (row: PaymentRow) => void}) {
   return <table className="ph-table" aria-label="Histórico de títulos do cliente">
     <thead><tr>
-      <th scope="col">Título</th><th scope="col">Vencimento</th><th scope="col">Baixa observada</th>
+      <th scope="col">Título</th><th scope="col">Emissão</th>
+      <th scope="col">Vencimento</th><th scope="col">Baixa observada</th>
       <th scope="col">Pagamento</th><th scope="col">Atraso</th><th scope="col">Situação</th>
       <th scope="col"><span className="sr-only">Ações</span></th>
     </tr></thead>
@@ -141,6 +143,7 @@ function PaymentTable({rows, review}: {rows: PaymentRow[]; review: (row: Payment
       const action = row.status === 'pending' ? 'Conferir' : 'Revisar';
       return <tr key={row.document}>
         <td><strong>{row.document}</strong><small>{money(row.amount)}</small></td>
+        <td data-label="Emissão">{date(row.issue_date)}</td>
         <td data-label="Vencimento">{date(row.due)}</td>
         <td data-label="Baixa">{date(row.closed_on)}</td>
         <td data-label="Pagamento">{date(row.paid_on)}</td>

@@ -7,10 +7,15 @@ import {today,type Card,type Customer} from '@/lib/board';
 import { db, failure, sameOrigin, bucket } from "@/lib/server";
 type BoardAction =
   | {action:'add_column'; day:number}
-  | {action:'save'; card:Pick<Card,'title'|'due'|'amount'|'kind'|'notes'|'document'|'customer_id'> & {id?:string}}
+  | {action:'save'; card:Pick<Card,'title'|'due'|'issue_date'|'amount'|'kind'|'notes'|'document'|'customer_id'> & {id?:string}}
   | {action:'paid'; id:string; paid:number}
   | {action:'delete'; id:string}
   | {action:'delete_all_titles'; id?:never};
+
+function isCalendarDate(value:unknown): value is string {
+  return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+    Number.isFinite(Date.parse(value)) && new Date(value).toISOString().slice(0,10) === value;
+}
 
 export async function GET(request:Request) {
   try {
@@ -67,9 +72,7 @@ export async function POST(r: Request) {
         c.title.length > 200 ||
         typeof c.notes !== "string" ||
         c.notes.length > 20000 ||
-        !/^\d{4}-\d{2}-\d{2}$/.test(c.due) ||
-        isNaN(Date.parse(c.due)) ||
-        new Date(c.due).toISOString().slice(0, 10) !== c.due ||
+        !isCalendarDate(c.due) ||
         !Number.isSafeInteger(c.amount) ||
         c.amount < 0 ||
         !["title", "task"].includes(c.kind) ||
@@ -86,13 +89,20 @@ export async function POST(r: Request) {
           typeof c.customer_id !== "string")
       )
         throw new Error("Confira o título, a data e o valor.");
-      if (c.document && c.kind === "title") {
-        const duplicate = await d
-          .prepare("SELECT id FROM cards WHERE document=? AND id<>?")
+      let issueDate: string | null = null;
+      if (c.kind === "title") {
+        const { results } = await d
+          .prepare("SELECT id,issue_date FROM cards WHERE document=? OR id=?")
           .bind(String(c.document).trim(), c.id ?? "")
-          .first();
-        if (duplicate)
+          .all<Pick<Card,'id'|'issue_date'>>();
+        if (results.some(row => row.id !== c.id))
           throw new Error("Este número de título já está cadastrado.");
+        const current = results[0];
+        if (current?.issue_date == null && c.issue_date != null && c.issue_date !== "") {
+          if (!isCalendarDate(c.issue_date) || c.issue_date > c.due)
+            throw new Error("Informe uma data de emissão válida até o vencimento.");
+          issueDate = c.issue_date;
+        }
       }
       if (c.customer_id) {
         const customer = await d
@@ -110,7 +120,10 @@ export async function POST(r: Request) {
       if (c.id) {
         changes.push(discardOpenHistory(d,at,c.id,c.kind==='title'?String(c.document).trim():null));
         changes.push(d.prepare(
-            "UPDATE cards SET manual_lane=CASE WHEN due<>? THEN NULL ELSE manual_lane END, manual_date=CASE WHEN due<>? THEN NULL ELSE manual_date END,title=?,notes=?,due=?,amount=?,kind=?,document=?,customer_id=? WHERE id=?",
+            `UPDATE cards SET manual_lane=CASE WHEN due<>? THEN NULL ELSE manual_lane END,
+              manual_date=CASE WHEN due<>? THEN NULL ELSE manual_date END,title=?,notes=?,due=?,
+              issue_date=CASE WHEN ?='title' THEN COALESCE(issue_date,?) END,
+              amount=?,kind=?,document=?,customer_id=? WHERE id=?`,
           )
           .bind(
             c.due,
@@ -118,6 +131,8 @@ export async function POST(r: Request) {
             c.title.trim(),
             c.notes,
             c.due,
+            c.kind,
+            issueDate,
             c.amount,
             c.kind,
             c.kind === "title" ? String(c.document).trim() : null,
@@ -127,13 +142,14 @@ export async function POST(r: Request) {
       } else {
         c.id = crypto.randomUUID();
         changes.push(d.prepare(
-            "INSERT INTO cards(id,title,notes,due,amount,kind,paid,created,customer_id,document) VALUES (?,?,?,?,?,?,0,?,?,?)",
+            "INSERT INTO cards(id,title,notes,due,issue_date,amount,kind,paid,created,customer_id,document) VALUES (?,?,?,?,?,?,?,0,?,?,?)",
           )
           .bind(
             c.id,
             c.title.trim(),
             c.notes,
             c.due,
+            issueDate,
             c.amount,
             c.kind,
             at,

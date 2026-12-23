@@ -261,7 +261,7 @@ html .kf-shell .kf-top .private-icon {
 .kf-shell .due-band-add {width:48px}
 .kf-shell :is(.due-band-toggle,.due-band-add):focus-visible {outline-offset:-4px}
 .kf-shell .due-band-add:hover,.kf-shell .due-band.is-open .due-band-header {background:var(--kf-soft)}
-.kf-shell .due-band-scroll {overscroll-behavior:contain}
+.kf-shell .due-band-scroll {overscroll-behavior:contain;container-type:inline-size}
 .kf-shell .due-lines {background:var(--kf-paper)}
 .kf-shell .due-lines th {background:var(--kf-soft);color:var(--kf-muted)}
 .kf-shell .due-lines th:nth-child(3),.kf-shell .due-value {text-align:right}
@@ -293,7 +293,6 @@ html .kf-shell .kf-top .private-icon {
   .kf-ages b {font-size:12px}
   .kf-toolbar {gap:10px}
   .kf-filters button {padding-inline:9px}
-  .kf-shell .due-lines {min-width:990px}
 }
 @media(min-width:641px) and (max-width:1080px) {
   .kf-shell {--kf-side:76px}
@@ -305,7 +304,6 @@ html .kf-shell .kf-top .private-icon {
   .kf-shell .kf-nav .sidebar-alert-count {right:0;top:0;min-width:17px;height:17px;font-size:10px}
 }
 @media(max-width:1050px) {
-  .kf-shell .due-lines {min-width:740px}
   .kf-shell .due-band-name {flex-direction:row;align-items:center;gap:8px}
   .kf-shell .due-band-name small {font-size:11px}
 }
@@ -398,7 +396,16 @@ html .kf-shell .kf-top .private-icon {
   .kf-shell .due-band-name b {font-size:12px}
   .kf-shell .due-band-total {text-align:left;font-size:13px}
   .kf-shell .due-band-expand {font-size:11px}
-  .kf-shell .due-lines {min-width:0}
+}
+@container (max-width:975px) {
+  .kf-shell .due-lines :is(th,td) {padding-inline:6px}
+  .kf-shell .due-lines th.due-date {width:90px}
+  .kf-shell .due-lines th:nth-child(3) {width:112px}
+  .kf-shell .due-lines th:nth-child(6) {width:72px}
+  .kf-shell .due-lines th:nth-child(8) {width:78px}
+  .kf-shell .due-lines th:last-child {width:108px}
+}
+@container (max-width:820px) {
   .kf-shell .due-lines thead {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
   .kf-shell .due-lines,.kf-shell .due-lines tbody {display:block}
   .kf-shell .due-lines tr {
@@ -410,14 +417,17 @@ html .kf-shell .kf-top .private-icon {
   .kf-shell .due-lines .due-client {grid-area:1/1}
   .kf-shell .due-client .due-link {font-size:13px}
   .kf-shell .due-lines .due-value {grid-area:1/2;font-size:13px}
-  .kf-shell .due-lines .due-secondary {display:block;color:var(--kf-muted)}
-  .kf-shell .due-lines td:first-child {grid-area:2/1}
+  .kf-shell .due-lines td:first-child {grid-area:2/1/4/2}
   .kf-shell .due-lines .due-number {font-size:12px;color:var(--kf-muted)}
-  .kf-shell .due-lines td:nth-child(4) {grid-area:2/2;text-align:right}
-  .kf-shell .due-lines td:nth-child(5) {grid-area:3/2;text-align:right}
-  .kf-shell .due-lines td:nth-child(6) {grid-area:4/1}
-  .kf-shell .due-lines td:nth-child(7) {grid-area:3/1}
-  .kf-shell .due-lines td:nth-child(8) {grid-area:4/2}
+  .kf-shell .due-lines td.due-date {grid-area:4/1;padding-block:4px}
+  .kf-shell .due-lines td.due-date::before {
+    content:attr(data-label);display:block;font-size:11px;color:var(--kf-muted);
+  }
+  .kf-shell .due-lines td:nth-child(5) {grid-area:4/2;text-align:right}
+  .kf-shell .due-lines td:nth-child(6) {grid-area:3/2;text-align:right}
+  .kf-shell .due-lines td.due-seller {grid-area:5/1;color:var(--kf-muted)}
+  .kf-shell .due-lines td:nth-child(8) {grid-area:2/2;text-align:right}
+  .kf-shell .due-lines td:last-child {grid-area:5/2}
   .kf-shell .due-row-actions {flex-direction:row;gap:6px}
   .kf-shell .due-row-actions button {width:34px;height:34px}
   .kf-shell .due-age,.kf-shell .due-status {font-size:11px}

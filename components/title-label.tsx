@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Tag, Trash2 } from 'lucide-react';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import type { Card } from '@/lib/board';
+import { reportIssueDate } from '@/lib/seller-report';
 import { readApiResponse } from '@/lib/api-response';
 import { TITLE_LABEL_COLORS, TITLE_LABEL_MAX_LENGTH, type TitleLabel, type TitleLabelColor } from '@/lib/title-labels';
 import './title-label.css';
@@ -49,7 +50,8 @@ export function TitleLabelDialog({ card, onClose, onSaved }: {
     <DialogContent className="editor title-label-dialog" showCloseButton={!busy}>
       <DialogTitle>{card.label ? 'Editar marcação' : 'Adicionar marcação'}</DialogTitle>
       <DialogDescription>
-        Título {card.document}. A marcação será mantida se você excluir os títulos e importar o CSV novamente.
+        Título {card.document} · Emissão {reportIssueDate(card.issue_date)}<br/>
+        A marcação será mantida se você excluir os títulos e importar o CSV novamente.
       </DialogDescription>
       <form onSubmit={event => { event.preventDefault(); void submit('save'); }}>
         <label htmlFor="title-label-text">Texto da marcação</label>
