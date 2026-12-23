@@ -4,6 +4,7 @@ import {animate} from 'animejs';
 import {Maximize2,Minimize2,Plus,FileText,Check,Paperclip,Tag} from 'lucide-react';
 import {isWeekend} from '@/lib/business-days.mjs';
 import {cardAge,money,type Card,type Customer,type Attachment} from '@/lib/board';
+import {reportIssueDate} from '@/lib/seller-report';
 import {ChargeTypeBadge} from './charge-type';
 import './due-bands.css';
 import {TitleLabelBadge} from './title-label';
@@ -51,11 +52,14 @@ export function DueBands({columns,customers,files,day,onOpen,onMark,onLabel,onAd
     </button><button type="button" className="due-band-add" aria-label={`Adicionar em ${band.label}`} title={`Adicionar em ${band.label}`} onClick={()=>onAdd(band.day)}><Plus size={18}/></button></header>
     <BandPanel open={isOpen} id={panelId} headingId={headingId}>
      <div className="due-band-scroll" tabIndex={0} aria-label={`Títulos ${band.label}; rolagem vertical`}>
-      {band.cards.length?<table className="due-lines"><thead><tr><th scope="col">Nº Título</th><th scope="col">Cliente</th><th scope="col">Valor</th><th scope="col" className="due-secondary">Vencimento</th><th scope="col">Atraso</th><th scope="col" className="due-secondary">Vendedor</th><th scope="col">Status</th><th scope="col">Ações</th></tr></thead><tbody>
+      {band.cards.length?<table className="due-lines"><thead><tr><th scope="col">Nº Título</th><th scope="col">Cliente</th><th scope="col">Valor</th><th scope="col" className="due-date">Emissão</th><th scope="col" className="due-date">Vencimento</th><th scope="col">Atraso</th><th scope="col" className="due-seller">Vendedor</th><th scope="col">Status</th><th scope="col">Ações</th></tr></thead><tbody>
        {band.cards.map(card=>{const client=card.customer_id?clients.get(card.customer_id):null;const age=cardAge(card,day);const late=Math.max(0,age);const level=late>=30?3:late>=15?2:late>=5?1:0;const status=age>0?'Vencido':age<0?'A vencer':card.kind==='title'&&isWeekend(day)?'Em dia':'Vence hoje';const number=card.kind==='title'?(card.document||card.title):card.title;
         return <tr key={card.id} data-dialog-origin><td><button type="button" className="due-link due-number" onClick={()=>onOpen(card)} title={`Abrir ${number}`}>{number}</button>{card.kind==='title'?<ChargeTypeBadge value={card.charge_type}/>:<small className="due-task-label">Tarefa</small>}{!!attachments.get(card.id)&&<small className="due-attachments"><Paperclip size={11}/>{attachments.get(card.id)}</small>}</td>
          <td className="due-client"><button type="button" className="due-link" onClick={()=>onOpen(card)}>{client?.name||card.customer||(card.kind==='task'?card.title:'Cliente sem vínculo')}</button>{client?.customer_code&&<small>#{client.customer_code}</small>}<TitleLabelBadge label={card.label}/></td>
-         <td className="due-value">{card.kind==='title'?money(card.amount):'—'}</td><td className="due-secondary">{card.due.split('-').reverse().join('/')}</td><td><span className={`due-age due-age-${level}`}>{late} {late===1?'dia':'dias'}</span></td><td className="due-secondary due-seller">{card.seller&&card.seller!=='Não informado'?card.seller:client?.seller_name||'Não informado'}</td><td><span className={`due-status due-age-${level}`}>{status}</span></td>
+         <td className="due-value">{card.kind==='title'?money(card.amount):'—'}</td>
+         <td className="due-date" data-label="Emissão">{card.kind==='title'?reportIssueDate(card.issue_date):'—'}</td>
+         <td className="due-date" data-label="Vencimento">{card.due.split('-').reverse().join('/')}</td>
+         <td><span className={`due-age due-age-${level}`}>{late} {late===1?'dia':'dias'}</span></td><td className="due-seller">{card.seller&&card.seller!=='Não informado'?card.seller:client?.seller_name||'Não informado'}</td><td><span className={`due-status due-age-${level}`}>{status}</span></td>
          <td><div className="due-row-actions">{card.kind==='title'&&card.document&&<button type="button" title={card.label?'Editar marcação':'Adicionar marcação'} aria-label={`${card.label?'Editar':'Adicionar'} marcação do título ${number}`} onClick={()=>onLabel(card)}><Tag size={16}/></button>}<button type="button" title="Visualizar, editar e ver histórico" aria-label={`Abrir título ou tarefa ${number}: detalhes, edição e histórico`} onClick={()=>onOpen(card)}><FileText size={16}/></button><button type="button" title={card.kind==='title'?'Marcar como pago':'Concluir tarefa'} aria-label={`${card.kind==='title'?'Marcar como pago':'Concluir tarefa'} ${number}`} onClick={()=>onMark(card)}><Check size={17}/></button></div></td></tr>;
        })}
       </tbody></table>:<p className="due-empty">Nenhum título ou tarefa nesta faixa.</p>}

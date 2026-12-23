@@ -83,29 +83,30 @@
 .ph-dialog form p {margin:0;font-size:13px;color:var(--kf-muted)}
 .ph-actions {justify-content:flex-end;flex-wrap:wrap}
 .ph-dialog .ph-button.ph-primary {background:#bd1729;border-color:transparent;color:white}
-@container (max-width:900px) {
+@container (max-width:960px) {
   .ph-table,.ph-table tbody {display:block}
   .ph-table thead {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
   .ph-table tbody tr {
-    display:grid;gap:10px;padding:16px 20px;grid-template-columns:repeat(4,minmax(0,1fr));
-    grid-template-areas:"doc doc status action" "due closed paid days";align-items:center;
+    display:grid;gap:10px;padding:16px 20px;grid-template-columns:repeat(5,minmax(0,1fr));
+    grid-template-areas:"doc doc doc status action" "issue due closed paid days";align-items:center;
   }
   .ph-table td,.ph-table td:first-child,.ph-table td:last-child {display:block;width:auto;padding:0}
   .ph-table td:nth-child(1) {grid-area:doc}
-  .ph-table td:nth-child(2) {grid-area:due}
-  .ph-table td:nth-child(3) {grid-area:closed}
-  .ph-table td:nth-child(4) {grid-area:paid}
-  .ph-table td:nth-child(5) {grid-area:days}
-  .ph-table td:nth-child(6) {grid-area:status}
-  .ph-table td:nth-child(7) {grid-area:action}
+  .ph-table td:nth-child(2) {grid-area:issue}
+  .ph-table td:nth-child(3) {grid-area:due}
+  .ph-table td:nth-child(4) {grid-area:closed}
+  .ph-table td:nth-child(5) {grid-area:paid}
+  .ph-table td:nth-child(6) {grid-area:days}
+  .ph-table td:nth-child(7) {grid-area:status}
+  .ph-table td:nth-child(8) {grid-area:action}
   .ph-table td[data-label]::before {content:attr(data-label);display:block;color:var(--kf-muted);font-size:11px;font-weight:500}
 }
-@container (max-width:520px) {
+@container (max-width:580px) {
   .ph-table tbody tr {
     padding:14px;grid-template-columns:minmax(0,1fr) minmax(0,1fr);
-    grid-template-areas:"doc status" "due closed" "paid days" "action action";
+    grid-template-areas:"doc status" "issue due" "closed paid" "days action";
   }
-  .ph-table td:nth-child(6) {text-align:right}
+  .ph-table td:nth-child(7) {text-align:right}
   .ph-table td:empty {display:none}
   .ph-table .ph-button {width:100%}
 }
