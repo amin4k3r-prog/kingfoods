@@ -30,7 +30,7 @@ function moduleUrl(file) {
 }
 const api = await import(moduleUrl(resolve(root, 'app/api/customers/route.ts')));
 const importer = await import(moduleUrl(resolve(root, 'app/api/customers/import/route.ts')));
-const {previewCustomersCsv,previewReceivablesCsv} = await import(moduleUrl(resolve(root, 'lib/csv-import.ts')));
+const {parseCustomersCsv,previewReceivablesCsv} = await import(moduleUrl(resolve(root, 'lib/csv-import.ts')));
 const endpoint = 'https://test/api/customers';
 const headers = { origin:'https://test', cookie:'session=test' };
 function post(fields, requestHeaders = headers) {
@@ -211,30 +211,128 @@ test('saving a new real code and unique name links only matching unassigned titl
   }
 });
 
-test('a CSV with the same tax ID completes a provisional code without moving other registrations', async t => {
+const sendCsv = (body, auth = headers) => importer.POST(new Request(endpoint+'/import',{
+  method:'POST',headers:{...auth,'Content-Type':'application/json'},body:JSON.stringify(body),
+}));
+const previewCsv = rows => success(sendCsv({preview:rows.map(({customer_code,tax_id})=>({customer_code,tax_id}))}));
+const importCsv = rows => success(sendCsv({rows}));
+
+test('customer CSV skips an existing document under 4361, existing codes and crossed identities without editing them', async t => {
+  const {sql,customer} = fixture(t);
+  const original = await save({customer_code:'72',tax_id:'52998224725',name:'Mercado',phone:'62999999999'});
+  const other = await save({customer_code:'73',tax_id:'11222333000181',name:'Outra loja'});
+  sql.prepare("UPDATE customers SET seller_name='Ana',credit_limit=150000,risk_class='B' WHERE id=?").run(original.id);
+  sql.prepare("INSERT INTO cards(id,title,document,due,created,customer_id) VALUES ('A','A','A','2026-12-21','2026-12-01',?)").run(original.id);
+  sql.prepare("INSERT INTO payment_history(document,customer_id,due,amount,status,updated_at) VALUES ('A',?,'2026-12-21',5000,'open','2026-12-01')").run(original.id);
+  const before = [customer(original.id),customer(other.id)];
+  const {rows,invalid} = parseCustomersCsv([
+    'Código;Nome;CPF/CNPJ;Vendedor',
+    '4361;Mesmo documento;529.982.247-25;Bruno',
+    '72;Mesmo código;111.444.777-35;Bruno',
+    '72;Identificadores cruzados;11.222.333/0001-81;Bruno',
+    '72;Dados alterados;52998224725;Bruno',
+    '0074;Mercado;04.252.011/0001-10;Carla',
+    '75;Documento inválido;111.111.111-11;Carla',
+  ].join('\n'));
+  assert.equal(invalid.length,1);
+  assert.equal(rows.length,5);
+  const preview = await previewCsv(rows);
+  assert.deepEqual(preview,{indexes:[4],existing:4,duplicates:0});
+  assert.equal((await search('')).total,2);
+  assert.deepEqual(await importCsv(preview.indexes.map(i=>rows[i])),{created:1,updated:0,skipped:0});
+  assert.deepEqual(await importCsv(rows),{created:0,updated:0,skipped:5});
+  assert.deepEqual([customer(original.id),customer(other.id)],before);
+  for (const table of ['cards','payment_history'])
+    assert.equal(sql.prepare('SELECT customer_id FROM '+table).get().customer_id,original.id);
+  const added = sql.prepare("SELECT * FROM customers WHERE customer_code='0074'").get();
+  assert.deepEqual([added.name,added.tax_id,added.seller_name],['Mercado','04252011000110','Carla']);
+  assert.equal((await search('')).total,3);
+});
+
+test('CSV import never completes provisional or legacy profiles and succeeds with only existing customers', async t => {
   const {customer} = fixture(t);
   const draft = await save({tax_id:'52998224725',phone:'62999999999'});
-  const other = await save({customer_code:'99',name:'Outra loja'});
-  const send = rows => importer.POST(new Request(endpoint+'/import',{
-    method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({rows}),
-  }));
-  const preview = previewCustomersCsv(
-    'Código;Nome;CPF/CNPJ\n456;Mercado;529.982.247-25\n789;Sem documento;',
-    (await search('')).customers,
-  );
-  assert.deepEqual([preview.updateCount,preview.newCount,preview.invalid.length],[1,0,1]);
-  const [row] = preview.rows;
-  assert.equal((await send([{...row,customer_code:'99'}])).status,400);
-  assert.equal(customer(draft.id).customer_code,draft.customer_code);
-  assert.equal(customer(other.id).tax_id,'');
-  assert.deepEqual(await success(send(preview.rows)),{created:0,updated:1});
-  assert.equal(customer(draft.id).name,'Mercado');
-  assert.equal(customer(draft.id).customer_code,'456');
-  assert.equal(customer(draft.id).phone,'62999999999');
-  assert.equal((await send([{...row,customer_code:'777'}])).status,400);
-  assert.equal(customer(draft.id).customer_code,'456');
-  assert.equal(customer(other.id).name,'Outra loja');
-  assert.equal((await search('')).total,2);
+  const legacy = await save({customer_code:'LEGACY-42',tax_id:'11222333000181'});
+  const partial = await save({customer_code:'99',name:'Outra loja'});
+  const ids = [draft.id,legacy.id,partial.id];
+  const before = ids.map(customer);
+  const {rows} = parseCustomersCsv('Código;Nome;CPF/CNPJ\n456;Mercado;529.982.247-25\n789;Loja;11222333000181\n99;Filial;11144477735');
+  assert.deepEqual(await previewCsv(rows),{indexes:[],existing:3,duplicates:0});
+  assert.deepEqual(await importCsv(rows),{created:0,updated:0,skipped:3});
+  assert.deepEqual(ids.map(customer),before);
+  assert.equal((await search('')).total,3);
+});
+
+test('only accepted CSV rows reserve their identifiers for subsequent duplicates', async t => {
+  const {sql} = fixture(t);
+  await save({customer_code:'80',tax_id:'11222333000181'});
+  const {rows} = parseCustomersCsv([
+    'Código;Nome;CPF/CNPJ',
+    '80;Ignorar código;52998224725',
+    '81;Ignorar documento;11222333000181',
+    '81;Primeira;52998224725',
+    '81;Código repetido;11144477735',
+    '82;Documento repetido;529.982.247-25',
+    '82;Segunda;11144477735',
+  ].join('\n'));
+  assert.equal(rows.length,6);
+  assert.deepEqual(await previewCsv(rows),{indexes:[2,5],existing:2,duplicates:2});
+  assert.deepEqual(await importCsv(rows),{created:2,updated:0,skipped:4});
+  assert.deepEqual(sql.prepare("SELECT name FROM customers WHERE customer_code IN ('81','82') ORDER BY customer_code").all().map(c=>c.name),['Primeira','Segunda']);
+});
+
+test('concurrent customers before and during a CSV insert are skipped without losing the other rows', async t => {
+  const {sql,customer} = fixture(t);
+  const {rows} = parseCustomersCsv('Código;Nome;CPF/CNPJ\n81;Um;52998224725\n82;Dois;11144477735\n83;Três;11222333000181');
+  assert.deepEqual((await previewCsv(rows)).indexes,[0,1,2]);
+  const first = await save({customer_code:'81',name:'Salvo manualmente'});
+  const db = globalThis.__registration;
+  const batch = db.batch.bind(db);
+  db.batch = operations => {
+    db.batch = batch;
+    sql.exec(`INSERT INTO customers(id,customer_code,tax_id,name,payer_name,phone,payer_contact,delivery_address,created_at,updated_at)
+      VALUES('concurrent','99','11144477735','Concorrente','','','','','2026-12-01','2026-12-01')`);
+    return batch(operations);
+  };
+  assert.deepEqual(await importCsv(rows),{created:1,updated:0,skipped:2});
+  assert.equal(customer(first.id).name,'Salvo manualmente');
+  assert.equal(customer('concurrent').customer_code,'99');
+  assert.equal((await search('Três')).total,1);
+});
+
+test('CSV preview and confirmation reject unauthenticated, malformed and oversized requests before writing', async t => {
+  fixture(t);
+  const {rows} = parseCustomersCsv('Código;Nome;CPF/CNPJ\n81;Um;52998224725');
+  assert.equal((await sendCsv({preview:rows,rows})).status,400);
+  for (const key of ['preview','rows']) {
+    assert.equal((await sendCsv({[key]:rows},{})).status,401);
+    assert.equal((await sendCsv({[key]:rows},{...headers,origin:'https://other.test'})).status,400);
+    assert.equal((await sendCsv({[key]:[...rows,{...rows[0],tax_id:'000'}]})).status,400);
+    assert.equal((await sendCsv({[key]:Array(10001).fill(rows[0])})).status,400);
+  }
+  assert.equal((await search('')).total,0);
+});
+
+test('a failure in a later CSV chunk rolls back earlier inserts and the whole file can be retried', async t => {
+  const {sql} = fixture(t);
+  const lines = Array.from({length:85}, (_,index) => {
+    // Generate distinct synthetic CPFs with valid check digits for a multi-chunk file.
+    let cpf = String(100000000+index);
+    while (cpf.length < 11) {
+      const sum = [...cpf].reduce((total,digit,i)=>total+Number(digit)*(cpf.length+1-i),0);
+      cpf += String((sum*10%11)%10);
+    }
+    return [index+1,'Loja '+index,cpf].join(';');
+  });
+  const {rows,invalid} = parseCustomersCsv(['Código;Nome;CPF/CNPJ',...lines].join('\n'));
+  assert.deepEqual(invalid,[]);
+  sql.exec(`CREATE TRIGGER stop_import BEFORE INSERT ON customers WHEN NEW.customer_code='84'
+    BEGIN SELECT RAISE(ABORT,'simulated interruption'); END;`);
+  assert.equal((await sendCsv({rows})).status,400);
+  assert.equal((await search('')).total,0);
+  sql.exec('DROP TRIGGER stop_import');
+  assert.deepEqual(await importCsv(rows),{created:85,updated:0,skipped:0});
+  assert.deepEqual(await previewCsv(rows),{indexes:[],existing:85,duplicates:0});
 });
 
 test('optional profile fields do not bypass access, origin, approval or upload checks', async t => {

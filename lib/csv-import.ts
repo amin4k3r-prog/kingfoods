@@ -331,22 +331,17 @@ export type CustomerImportRow = {
   city: string;
   category: string;
 };
-export type CustomerCsvPreview = {
-  rows: CustomerImportRow[];
-  newCount: number;
-  updateCount: number;
+export type CustomerImportPlan = {
+  indexes: number[];
+  existing: number;
   duplicates: number;
+};
+export type ParsedCustomersCsv = {
+  rows: CustomerImportRow[];
   invalid: { line: number; reason: string }[];
 };
-export function previewCustomersCsv(
-  text: string,
-  existingCustomers: {
-    id: string;
-    customer_code: string | null;
-    tax_id: string;
-    name: string;
-  }[],
-): CustomerCsvPreview {
+
+export function parseCustomersCsv(text: string): ParsedCustomersCsv {
   const records = parseRecords(text);
   const headerIndex = records.findIndex(
     (row) =>
@@ -371,7 +366,7 @@ export function previewCustomersCsv(
   const nameIndex = idx("Nome"),
     taxIndex = idx("CPF/CNPJ", "CPF ou CNPJ", "CNPJ", "CPF"),
     cpfIndex = idx("CPF"),
-    codeIndex = idx("Código", "Codigo"),
+    codeIndex = idx("Código", "Código do cliente", "Cod cliente"),
     sellerIndex = idx("Nome do vendedor", "Vendedor"),
     saleIndex = idx(
       "Data da última venda",
@@ -381,21 +376,7 @@ export function previewCustomersCsv(
     addressIndex = idx("Endereço", "Endereco"),
     cityIndex = idx("Cidade"),
     categoryIndex = idx("Categoria");
-  const codeMap = new Map(
-    existingCustomers.map((c) => [String(c.customer_code ?? ""), c]),
-  );
-  const taxMap = new Map(
-    existingCustomers.map((c) => [c.tax_id.replace(/\D/g, ""), c]),
-  );
-  const seen = new Set<string>(),
-    seenTax = new Map<string, string>();
-  const preview: CustomerCsvPreview = {
-    rows: [],
-    newCount: 0,
-    updateCount: 0,
-    duplicates: 0,
-    invalid: [],
-  };
+  const parsed: ParsedCustomersCsv = {rows: [], invalid: []};
   records.slice(headerIndex + 1).forEach((row, offset) => {
     const line = headerIndex + offset + 2,
       cell = (i: number) => (i < 0 ? "" : String(row[i] ?? "").trim());
@@ -403,7 +384,7 @@ export function previewCustomersCsv(
       name = cell(nameIndex),
       tax_id = (cell(taxIndex) || cell(cpfIndex)).replace(/\D/g, "");
     if (!customer_code || !name || !validTaxId(tax_id)) {
-      preview.invalid.push({
+      parsed.invalid.push({
         line,
         reason: !customer_code
           ? "Código vazio"
@@ -413,45 +394,15 @@ export function previewCustomersCsv(
       });
       return;
     }
-    if (seen.has(customer_code)) {
-      preview.duplicates++;
+    if (customer_code.length > 80 || name.length > 200 ||
+        [sellerIndex, saleIndex, addressIndex, cityIndex, categoryIndex].some(i => cell(i).length > 500)) {
+      parsed.invalid.push({line, reason: "Campo acima do tamanho permitido"});
       return;
     }
-    seen.add(customer_code);
-    const previousCode = seenTax.get(tax_id);
-    if (previousCode && previousCode !== customer_code) {
-      preview.invalid.push({
-        line,
-        reason: "CPF ou CNPJ repetido com códigos diferentes",
-      });
-      return;
-    }
-    seenTax.set(tax_id, customer_code);
-    const codeCustomer = codeMap.get(customer_code);
-    const taxCustomer = taxMap.get(tax_id);
-    if (
-      taxCustomer &&
-      taxCustomer.customer_code &&
-      taxCustomer.customer_code !== customer_code &&
-      !isTemporaryCode(taxCustomer.customer_code) &&
-      !taxCustomer.customer_code.startsWith("LEGACY-")
-    ) {
-      preview.invalid.push({
-        line,
-        reason: "CPF ou CNPJ já cadastrado com outro código",
-      });
-      return;
-    }
-    if (codeCustomer && taxCustomer && codeCustomer.id !== taxCustomer.id) {
-      preview.invalid.push({
-        line,
-        reason: "Código e documento já pertencem a cadastros diferentes",
-      });
-      return;
-    }
+    // Filter by the full wallet before deduplicating the remaining new customers.
     const lastSale = cell(saleIndex),
       last_sale_date = lastSale ? (parseCsvDate(lastSale) ?? lastSale) : "";
-    preview.rows.push({
+    parsed.rows.push({
       customer_code,
       name,
       tax_id,
@@ -461,8 +412,6 @@ export function previewCustomersCsv(
       city: cell(cityIndex),
       category: cell(categoryIndex),
     });
-    if (codeCustomer || taxCustomer) preview.updateCount++;
-    else preview.newCount++;
   });
-  return preview;
+  return parsed;
 }
