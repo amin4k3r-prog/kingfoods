@@ -50,21 +50,23 @@ export async function POST(request: Request) {
       return result.meta.changes ? Response.json({ok:true}, {headers}) : conflict();
     }
 
-    if (typeof title !== 'string' || !title.trim() || title.trim().length > TITLE_LIMIT || title.includes('\0'))
+    if (title !== undefined && (typeof title !== 'string' || !title.trim() || title.trim().length > TITLE_LIMIT || title.includes('\0')))
       return errorResponse(`Informe um título de até ${TITLE_LIMIT} caracteres.`);
-    if (!MESSAGE_CATEGORIES.some(item => item === category))
+    if (category !== undefined && !MESSAGE_CATEGORIES.some(item => item === category))
       return errorResponse('Escolha uma categoria válida.');
     if (typeof body !== 'string' || !body.trim() || body.length > BODY_LIMIT || body.includes('\0'))
       return errorResponse('Informe uma mensagem de até 10.000 caracteres.');
 
+    // Body-only cards keep the existing schema and any metadata saved by older editors.
     const now = new Date().toISOString();
     const statement = create
       ? d.prepare(`INSERT INTO message_templates (id,user_id,title,category,body,updated_at)
           VALUES (?,?,?,?,?,?) RETURNING ${fields}`)
-        .bind(crypto.randomUUID(), user.id, title.trim(), category, body, now)
-      : d.prepare(`UPDATE message_templates SET title=?,category=?,body=?,updated_at=?,version=version+1
+        .bind(crypto.randomUUID(), user.id, title?.trim() ?? 'Texto', category ?? 'Outros', body, now)
+      : d.prepare(`UPDATE message_templates SET title=COALESCE(?,title),category=COALESCE(?,category),
+          body=?,updated_at=?,version=version+1
           WHERE user_id=? AND id=? AND version=? RETURNING ${fields}`)
-        .bind(title.trim(), category, body, now, user.id, id, version);
+        .bind(title?.trim() ?? null, category ?? null, body, now, user.id, id, version);
     const template = await statement.first<MessageTemplate>();
     return template ? Response.json({template}, {headers}) : conflict();
   } catch (error) { return failure(error); }
