@@ -117,6 +117,7 @@ function ReviewPayment({customer, row, today, close, saved}: {
               onChange={event => setPaidOn(event.target.value)} disabled={saving} required/>
           </label>
           <p>{row.status === 'pending' && 'A data ficou pendente por falta de uma importação de referência. '}
+            {row.status === 'estimated' && 'A data sugerida é o dia em que o título saiu da lista de abertos. '}
             Confira o dia do pagamento no financeiro ou no comprovante.</p>
         </>}
         {error && <p role="alert" className="ph-error">{error}</p>}
@@ -136,7 +137,7 @@ function PaymentTable({rows, review}: {rows: PaymentRow[]; review: (row: Payment
     <thead><tr>
       <th scope="col">Título</th><th scope="col">Emissão</th>
       <th scope="col">Vencimento</th><th scope="col">Baixa observada</th>
-      <th scope="col">Pagamento</th><th scope="col">Atraso</th><th scope="col">Situação</th>
+      <th scope="col">Pagamento</th><th scope="col">Atraso em dias corridos</th><th scope="col">Situação</th>
       <th scope="col"><span className="sr-only">Ações</span></th>
     </tr></thead>
     <tbody>{rows.map(row => {
@@ -147,7 +148,7 @@ function PaymentTable({rows, review}: {rows: PaymentRow[]; review: (row: Payment
         <td data-label="Vencimento">{date(row.due)}</td>
         <td data-label="Baixa">{date(row.closed_on)}</td>
         <td data-label="Pagamento">{date(row.paid_on)}</td>
-        <td data-label="Atraso" className={row.days === null ? '' : row.days > 0 ? 'ph-late' : 'ph-on-time'}>
+        <td data-label="Atraso em dias corridos" className={row.days === null ? '' : row.days > 0 ? 'ph-late' : 'ph-on-time'}>
           {row.days === null ? '—' : days(row.days)}
         </td>
         <td><span className="ph-status" data-status={row.status}>{statusLabels[row.status]}</span></td>
@@ -200,7 +201,7 @@ function History({customer}: {customer: PaymentCustomer}) {
         <div className="ph-message">{pending ? 'Nenhuma baixa pendente de conferência.' : 'Ainda não há títulos para este cliente.'}</div>}
       <Pagination page={data.page} pages={data.pages} change={n => {setPage(n); setNotice('');}}/>
     </section>
-    <p className="ph-help">O atraso conta de segunda a sexta. Títulos que vencem no fim de semana podem ser pagos até segunda sem atraso. A média inclui pagamentos confirmados e estimados, com zero para os pagos em dia. Se faltar a importação de um dia útil, a baixa fica fora da média até a conferência.</p>
+    <p className="ph-help">O atraso conta do dia seguinte ao vencimento até o pagamento, incluindo sábados, domingos e feriados. A média usa dias corridos e inclui pagamentos confirmados e estimados. Pagamentos em dia ou antecipados contam como zero. Baixas pendentes de conferência ficam fora da média.</p>
     {editing && <ReviewPayment customer={customer} row={editing} today={data.today}
       close={reload => {setEditing(null); if (reload) refresh();}}
       saved={() => {setEditing(null); setNotice('Histórico atualizado.'); refresh();}}/>}

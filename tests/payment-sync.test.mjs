@@ -155,13 +155,13 @@ test('a skipped day leaves missing titles pending, while observed titles may clo
   const detail = () => success(payments.GET(new Request('https://test/api/payment-history?customer=c:c')));
   const pending = await detail();
   assert.equal(pending.rows.find(r => r.document === 'A').days, null);
-  assert.equal(pending.summary.averageDays, 3); // Sunday maturity rolls to Monday. Only B counts.
+  assert.equal(pending.summary.averageDays, 4); // Only B counts, from Sunday the 20th to Thursday the 24th.
   await success(post(payments, {
     customer: 'c:c', document: 'A', updated_at: history('A').updated_at,
     action: 'confirm', paid_on: '2026-12-22',
   }));
   const reviewed = await detail();
-  assert.equal(reviewed.summary.averageDays, 2);
+  assert.equal(reviewed.summary.averageDays, 3); // A took 2 days and B took 4.
   assert.equal(reviewed.summary.pending, 0);
   assert.deepEqual(dates(history('A')), ['confirmed', '2026-12-21', '2026-12-23', '2026-12-22']);
 });
@@ -175,7 +175,7 @@ test('Friday and Monday are consecutive observations, but missing a weekday stil
   assert.equal((await sync([c], { presentDocuments: ['B','C'] })).pending, 0);
   assert.deepEqual(dates(history('A')), ['estimated','2027-01-08','2027-01-11','2027-01-11']);
   const detail = await success(payments.GET(new Request('https://test/api/payment-history?customer=c:c')));
-  assert.equal(detail.summary.averageDays, 1);
+  assert.equal(detail.summary.averageDays, 3); // Consecutive imports, but three calendar days elapsed.
   at('2027-01-12T13:00:00Z'); // B was not valid in the Monday report.
   assert.equal((await sync([c])).pending, 1);
   assert.deepEqual(dates(history('B')), ['pending','2027-01-08','2027-01-12',null]);

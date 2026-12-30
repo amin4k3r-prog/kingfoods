@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { readFileSync, readdirSync } from 'node:fs';
 import ts from 'typescript';
-import { titleAge } from '../lib/business-days.mjs';
 
 const source = readFileSync(new URL('../app/api/payment-history/route.ts', import.meta.url), 'utf8')
   .replace("import { requireUser } from '@/lib/auth';", `
@@ -129,8 +128,8 @@ test('one customer only, counting estimated and confirmed dates, including early
   const {add} = fixture(t);
   const result=await read({customer:'c:a'});
   assert.equal(result.today,'2026-12-21');
-  assert.deepEqual(result.summary,{averageDays:2,settled:2,late:1,pending:1,open:1,estimated:1});
-  assert.deepEqual(result.rows.map(r=>[r.document,r.days]),[['A1',null],['9007 - 1 - 2',4],['A2',0],['A3',null],['A4',null]]);
+  assert.deepEqual(result.summary,{averageDays:3,settled:2,late:1,pending:1,open:1,estimated:1});
+  assert.deepEqual(result.rows.map(r=>[r.document,r.days]),[['A1',null],['9007 - 1 - 2',6],['A2',0],['A3',null],['A4',null]]);
   const filtered=await read({customer:'c:a',pending:1});
   assert.deepEqual(filtered.summary,result.summary);
   assert.equal(filtered.total,1);assert.equal(filtered.rows[0].document,'A1');
@@ -141,33 +140,52 @@ test('one customer only, counting estimated and confirmed dates, including early
   for(let i=0;i<16;i++)add('a','M'+i,'pending');
   const next=await read({customer:'c:a',page:2});
   assert.equal(next.total,21);assert.equal(next.page,2);assert.equal(next.rows.length,1);
-  assert.equal(next.summary.averageDays,2);
+  assert.equal(next.summary.averageDays,3);
 });
 
-test('history counts only weekdays and rolls weekend deadlines to Monday without editing either date', async t => {
+test('history counts Saturdays and Sundays from the original due date, including weekend due dates', async t => {
   const {sql,client} = fixture(t);
   client('w','Fim de semana','99','999');
   const insert = sql.prepare(`INSERT INTO payment_history
     (document, customer_id, due, amount, closed_on, paid_on, status, updated_at)
     VALUES(?, 'w', ?, 1000, ?, ?, ?, ?)`);
   const cases = [
-    ['2026-12-17','2026-12-20',1],
-    ['2026-12-18','2026-12-19',0],
-    ['2026-12-18','2026-12-20',0],
-    ['2026-12-18','2026-12-21',1],
-    ['2026-12-19','2026-12-21',0],
-    ['2026-12-20','2026-12-21',0],
-    ['2026-12-12','2026-12-15',1],
-    ['2026-12-13','2026-12-15',1],
+    ['2026-12-17','2026-12-20',3],
+    ['2026-12-18','2026-12-19',1],
+    ['2026-12-18','2026-12-20',2],
+    ['2026-12-18','2026-12-21',3],
+    ['2026-12-19','2026-12-21',2],
+    ['2026-12-20','2026-12-21',1],
+    ['2026-12-12','2026-12-15',3],
+    ['2026-12-13','2026-12-15',2],
   ];
   cases.forEach(([due,paid],i)=>insert.run('W'+i,due,paid,paid,i%2?'confirmed':'estimated',revision));
   const result = await read({customer:'c:w'});
-  assert.deepEqual(result.summary,{averageDays:0.5,settled:8,late:4,pending:0,open:0,estimated:4});
+  assert.deepEqual(result.summary,{averageDays:2.13,settled:8,late:8,pending:0,open:0,estimated:4});
   for(const row of result.rows)
     assert.deepEqual([row.due,row.paid_on,row.days],cases[Number(row.document.slice(1))]);
 });
 
-test('per-client SQL and dashboard agree across weekdays, leap days and year boundaries', async t => {
+test('history follows the payment date even when the title disappeared from the CSV later', async t => {
+  const {sql,client} = fixture(t);
+  client('w','Conta de teste','99','999');
+  const insert = sql.prepare(`INSERT INTO payment_history
+    (document, customer_id, due, amount, closed_on, paid_on, status, updated_at)
+    VALUES(?, 'w', ?, 1000, ?, ?, ?, ?)`);
+  insert.run('W1','2026-12-11','2026-12-30','2026-12-29','confirmed',revision);
+  insert.run('W2','2026-12-15','2026-12-24','2026-12-24','estimated',revision);
+  insert.run('W3','2026-12-21',null,null,'open',revision);
+  const estimate = await read({customer:'c:w'});
+  assert.deepEqual(estimate.rows.map(row=>row.days),[null,9,18]);
+  assert.equal(estimate.summary.averageDays,13.5);
+  sql.exec("UPDATE payment_history SET paid_on='2026-12-23', status='confirmed' WHERE document='W2'");
+  const confirmed = await read({customer:'c:w'});
+  assert.deepEqual(confirmed.rows.map(row=>row.days),[null,8,18]);
+  assert.equal(confirmed.rows[1].closed_on,'2026-12-24');
+  assert.deepEqual(confirmed.summary,{averageDays:13,settled:2,late:2,pending:0,open:1,estimated:0});
+});
+
+test('per-client calendar days and totals are consistent across pages, leap days and year boundaries', async t => {
   const {sql,client} = fixture(t);
   client('w','Calendário','99','999');
   const insert = sql.prepare(`INSERT INTO payment_history
@@ -189,7 +207,7 @@ test('per-client SQL and dashboard agree across weekdays, leap days and year bou
   for(let page=1;page<=first.pages;page++) {
     const data = page===1 ? first : await read({customer:'c:w',page});
     for(const row of data.rows) {
-      const expected = Math.max(0,titleAge(row.due,row.paid_on));
+      const expected = Math.max(0,(Date.parse(row.paid_on)-Date.parse(row.due))/86400000);
       assert.equal(row.days,expected,row.due+' / '+row.paid_on);
       totalDays+=expected;
       if(expected>0)late++;
@@ -218,12 +236,12 @@ test('only closed titles in the selected scope can be confirmed, corrected or ex
   assert.equal((await post(edit)).status,200);
   assert.equal((await post(edit)).status,409);
   const updated=await read({customer:'c:a'});
-  assert.equal(updated.summary.pending,0);assert.equal(updated.summary.averageDays,1.67);
+  assert.equal(updated.summary.pending,0);assert.equal(updated.summary.averageDays,2.33);
   const row=updated.rows.find(r=>r.document==='A1');
   assert.equal(row.status,'confirmed');assert.equal(row.days,1);
   assert.equal((await post({...edit,action:'exclude',paid_on:null,updated_at:row.updated_at})).status,200);
   const after=await read({customer:'c:a'});
-  assert.equal(after.summary.averageDays,2);assert.equal(after.rows.find(r=>r.document==='A1').days,null);
+  assert.equal(after.summary.averageDays,3);assert.equal(after.rows.find(r=>r.document==='A1').days,null);
   assert.equal((await post({...edit,customer:'d:U1',document:'U1'})).status,200);
   assert.equal((await read({customer:'d:U1'})).summary.averageDays,1);
   assert.deepEqual(audit().map(a=>[a.entity_id,a.user_id,a.action]),[

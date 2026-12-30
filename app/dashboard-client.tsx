@@ -869,7 +869,7 @@ export default function Home({user}:{user:AuthUser}) {
               </TabsContent>
               <footer>
                 <span>{searchable?updateLabel:'King Foods'}</span>
-                <span>Atrasos de segunda a sexta · Horário de Brasília</span>
+                <span>{view === 'payment-history' ? 'Atrasos em dias corridos' : 'Atrasos de segunda a sexta'} · Horário de Brasília</span>
               </footer>
             </div>
           </div>
