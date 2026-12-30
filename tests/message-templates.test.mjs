@@ -90,6 +90,34 @@ test('private templates round-trip exact message formatting and sort by last edi
   assert.equal(sql.prepare('SELECT count(*) AS n FROM audit_events').get().n,0);
 });
 
+test('cards need only a message and keep its formatting, ownership and version checks', async t => {
+  const {member,admin} = await fixture(t);
+  const {template} = await result(post(member,{action:'save',body:draft.body}));
+  assert.equal(template.title,'Texto');
+  assert.equal(template.category,'Outros');
+  assert.equal(template.body,draft.body);
+  const edit = {action:'save',id:template.id,version:template.version,body:' Nova mensagem.\n\nObrigado! 👋 '};
+  await result(post(admin,edit),409);
+  const {template:edited} = await result(post(member,edit));
+  assert.equal(edited.body,edit.body);
+  assert.equal(edited.version,2);
+  await result(post(member,{...edit,body:'Versão antiga'}),409);
+  assert.deepEqual((await result(get(member))).templates,[edited]);
+});
+
+test('body-only edits preserve title and category of existing messages', async t => {
+  const {member} = await fixture(t);
+  const {template} = await result(post(member,draft));
+  const edit = {action:'save',id:template.id,version:template.version,body:'Texto atualizado.'};
+  await result(post(member,{...edit,title:null}),400);
+  await result(post(member,{...edit,category:null}),400);
+  const {template:edited} = await result(post(member,edit));
+  assert.equal(edited.body,edit.body);
+  assert.equal(edited.title,template.title);
+  assert.equal(edited.category,template.category);
+  assert.deepEqual((await result(get(member))).templates,[edited]);
+});
+
 test('membership, even for administrators, never grants access to another user’s texts', async t => {
   const {sql,member,admin} = await fixture(t);
   const {template} = await result(post(member,{...draft,user_id:'manager'}));
