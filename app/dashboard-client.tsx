@@ -23,6 +23,7 @@ import {
   Ellipsis,
   RefreshCw,
   LayoutDashboard,
+  MessagesSquare,
   Users,
   Settings,
   LogOut,
@@ -82,6 +83,7 @@ import "./finance.css";
 import type {MetricPoint} from '@/lib/metric-history';
 import { CustomerWallet } from "@/components/customer-wallet";
 import { PaymentHistory } from "@/components/payment-history";
+import { MessageTemplates } from "@/components/message-templates";
 import { AnalysisWorkspace } from "@/components/analysis-workspace";
 import { UserSettings } from "@/components/user-settings";
 import { SellerReportDialog } from '@/components/seller-report-dialog';
@@ -610,6 +612,7 @@ export default function Home({user}:{user:AuthUser}) {
     {key:'analyses',label:'Análises',short:'Análises',icon:ClipboardCheck},
     {key:'payment-history',label:'Atrasos por cliente',short:'Atrasos',icon:CalendarClock},
     {key:'paid',label:'Pagos e concluídos',short:'Pagos',icon:CheckCheck},
+    {key:'message-templates',label:'Textos prontos',short:'Textos',icon:MessagesSquare},
     {key:'settings',label:'Configurações',short:'Ajustes',icon:Settings},
   ];
   const updateLabel=error?'Atualização pendente':updated?'Atualizado às '+updated:'Carregando dados…';
@@ -795,6 +798,9 @@ export default function Home({user}:{user:AuthUser}) {
                 {view === "analyses" && <AnalysisWorkspace onChanged={() => refresh().then(() => undefined)} />}
               </TabsContent>
               <TabsContent value="settings">{view === "settings" && <UserSettings me={{...user,active:1}}/>}</TabsContent>
+              <TabsContent value="message-templates">
+                {view === "message-templates" && <MessageTemplates />}
+              </TabsContent>
               <TabsContent value="payment-history">
                 {view === "payment-history" && <PaymentHistory />}
               </TabsContent>
