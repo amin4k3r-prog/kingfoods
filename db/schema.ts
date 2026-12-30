@@ -30,3 +30,13 @@ export const paymentHistory = sqliteTable('payment_history', {
 }, t=>[index('idx_payment_history_customer').on(t.customerId,t.status,t.closedOn,t.due),
        index('idx_payment_history_document').on(sql`${t.document} COLLATE NOCASE`),
        index('idx_payment_history_pending').on(t.customerId).where(sql`${t.status}='pending'`)]);
+
+export const messageTemplates = sqliteTable('message_templates', {
+  id: text('id').primaryKey().notNull(),
+  userId: text('user_id').notNull().references(() => users.id, {onDelete:'cascade'}),
+  title: text('title').notNull(),
+  category: text('category', {enum:['Cobrança','Crédito','Regularização','Outros']}).notNull(),
+  body: text('body').notNull(),
+  version: integer('version').notNull().default(1),
+  updatedAt: text('updated_at').notNull(),
+}, t => [index('idx_message_templates_user_updated').on(t.userId, sql`${t.updatedAt} DESC`, t.id)]);
